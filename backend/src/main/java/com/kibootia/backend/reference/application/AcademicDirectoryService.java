@@ -1,5 +1,6 @@
 package com.kibootia.backend.reference.application;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -20,6 +21,7 @@ import com.kibootia.backend.academic.SessionType;
 import com.kibootia.backend.platform.authorization.NoAuthorization;
 import com.kibootia.backend.reference.AcademicDirectory;
 import com.kibootia.backend.reference.AssignmentDetails;
+import com.kibootia.backend.reference.ClosureDetails;
 import com.kibootia.backend.reference.DivisionDetails;
 import com.kibootia.backend.reference.FacultyDetails;
 import com.kibootia.backend.reference.RoomDetails;
@@ -43,10 +45,14 @@ class AcademicDirectoryService implements AcademicDirectory {
 
 	private final CatalogStore catalog;
 
-	AcademicDirectoryService(TeachingAssignmentStore assignments, CampusStore campus, CatalogStore catalog) {
+	private final CalendarClosureStore closures;
+
+	AcademicDirectoryService(TeachingAssignmentStore assignments, CampusStore campus, CatalogStore catalog,
+			CalendarClosureStore closures) {
 		this.assignments = assignments;
 		this.campus = campus;
 		this.catalog = catalog;
+		this.closures = closures;
 	}
 
 	@Override
@@ -129,6 +135,20 @@ class AcademicDirectoryService implements AcademicDirectory {
 	public Optional<TermDetails> term(UUID termId) {
 		return this.catalog.findTerm(termId)
 			.map((term) -> new TermDetails(term.id(), term.code(), term.startDate(), term.endDate()));
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	@NoAuthorization("a read-only lookup for modules that have already authorized the request")
+	public List<ClosureDetails> closures(LocalDate from, LocalDate to) {
+		if (to.isBefore(from)) {
+			return List.of();
+		}
+		return this.closures.overlapping(from, to)
+			.stream()
+			.map((closure) -> new ClosureDetails(closure.id(), closure.kind(), closure.name(), closure.startDate(),
+					closure.endDate()))
+			.toList();
 	}
 
 	@Override

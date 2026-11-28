@@ -81,5 +81,11 @@ export const ROOM_TYPE_LABEL = {
   LAB: "Lab",
 } as const satisfies Record<Schemas["DirectoryRoomResponse"]["roomType"], string>;
 
+/** Why the campus holds no lectures on some days. */
+export const CLOSURE_KIND_LABEL = {
+  HOLIDAY: "Holiday",
+  EXAM_WEEK: "Exam week",
+} as const satisfies Record<Schemas["ClosureResponse"]["kind"], string>;
+
 /** The name of a weekday of the timetable; the index is `dayOfWeek`, 1 (Monday) to 6 (Saturday). */
 export const DAY_LABEL = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;

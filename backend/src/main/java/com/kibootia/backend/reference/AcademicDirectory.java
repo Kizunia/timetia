@@ -1,5 +1,6 @@
 package com.kibootia.backend.reference;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +33,12 @@ public interface AcademicDirectory {
 	Map<UUID, FacultyDetails> faculties(Collection<UUID> facultyIds);
 
 	Optional<TermDetails> term(UUID termId);
+
+	/**
+	 * The holidays and exam weeks that share at least one day with {@code from} to {@code to}, both included, earliest
+	 * first. They hold for the whole campus. Empty when {@code to} is before {@code from}.
+	 */
+	List<ClosureDetails> closures(LocalDate from, LocalDate to);
 
 	Optional<DivisionDetails> division(UUID divisionId);
 

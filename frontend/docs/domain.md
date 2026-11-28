@@ -246,7 +246,8 @@ export const DAY_LABEL = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Fri
 ## 7. Problem codes and the words to show
 
 **Field error codes added in Phase 2** (shown with the server's own sentence, so they need no entry below):
-`GET /timetable/free-rooms` answers 400 `platform.validation_failed` with field `date` code `sunday` for a Sunday, and field
+`GET /timetable/free-rooms` answers 400 `platform.validation_failed` with field `date` code `sunday` for a Sunday (and, from
+Phase 4, code `closed_day` for a holiday or a day of an exam week), and field
 `startTime` code `invalid_time` for a time that is off the hour, outside 08:00 to 20:00, or an end that is not after the start.
 
 Add these lines to `MESSAGES` in `frontend/src/lib/api/problem.ts` (the map is keyed by `problem.code`; `messageFor`
@@ -303,6 +304,7 @@ phase named).
 "reference.room_not_found": "That room could not be found.",
 "reference.faculty_not_found": "That faculty member could not be found.",
 "reference.term_not_found": "That term could not be found.",
+"reference.closure_not_found": "That holiday or exam week could not be found.", // NEW (Phase 4)
 "reference.teaching_assignment_not_found": "That teaching assignment could not be found.",
 ```
 

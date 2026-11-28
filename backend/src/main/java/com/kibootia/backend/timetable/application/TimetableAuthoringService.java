@@ -267,12 +267,20 @@ public class TimetableAuthoringService {
 
 	}
 
+	/**
+	 * The dated lectures of the entries from {@code from} to {@code to}. A holiday or a day of an exam week gets none: the
+	 * campus is closed then.
+	 */
 	private List<NewOccurrence> generate(TimetableVersion version, List<TimetableEntry> entries,
 			Map<UUID, AssignmentDetails> assignments, LocalDate from, LocalDate to) {
+		Set<LocalDate> closed = WeeklyDates.closedDays(this.directory.closures(from, to)
+			.stream()
+			.map((closure) -> new WeeklyDates.Range(closure.startDate(), closure.endDate()))
+			.toList(), from, to);
 		List<NewOccurrence> generated = new ArrayList<>();
 		for (TimetableEntry entry : entries) {
 			AssignmentDetails assignment = assignments.get(entry.assignmentId());
-			for (LocalDate date : WeeklyDates.of(entry.dayOfWeek(), from, to)) {
+			for (LocalDate date : WeeklyDates.of(entry.dayOfWeek(), from, to, closed)) {
 				generated.add(new NewOccurrence(entry.id(), version.id(), entry.assignmentId(), assignment.departmentId(),
 						assignment.divisionId(), assignment.batchId(), assignment.sessionType(), assignment.facultyId(),
 						new LectureSlot(date, entry.startTime(), entry.endTime(), entry.mode(), entry.roomId(),

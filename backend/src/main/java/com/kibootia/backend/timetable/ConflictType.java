@@ -22,7 +22,7 @@ public enum ConflictType {
 	/** Another ticket changed a lecture into that slot first. */
 	SAME_SLOT_TICKET,
 
-	/** A Sunday, or outside the term. Holidays and exam weeks are not held yet. */
+	/** A Sunday, a holiday, an exam week, or outside the term. */
 	OUTSIDE_CALENDAR,
 
 	/** Not on the hour, or outside 08:00 to 20:00. */

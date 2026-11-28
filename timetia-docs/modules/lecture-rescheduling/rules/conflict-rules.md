@@ -4,7 +4,7 @@
 - **Module:** lecture-rescheduling
 - **Status:** review
 - **Owner:** ishanKulkarni13
-- **Last updated:** 2026-10-27
+- **Last updated:** 2026-11-26
 
 How tickets are checked. Original design: [module spec](../_archive/original-spec.md), section 10. Where this file differs from the spec, this file wins.
 
@@ -29,6 +29,15 @@ Shared courses are deferred: when built, the batch and division checks will cove
 ## No overrides
 
 **Nobody can override a conflict**, including the HOD and Super Admin. The academic calendar is fixed, so an extra lecture cannot be scheduled on a holiday, in an exam week or on a Sunday.
+
+## Holidays and exam weeks
+
+A Super Admin keeps the campus's holidays and exam weeks (`timetable.config.manage`, Campus setup, "Holidays" tab). Each is a kind (holiday or exam week), a name and a first and last day, both included, and holds for the whole campus.
+
+- **Publishing** a timetable creates no lectures on those days.
+- **A ticket** that moves, adds or restores a lecture onto one of those days is conflicted as "Outside the calendar", with a message that names the closure (for example "2026-08-15 is a holiday (Independence Day)."). A substitute or a cancel is not checked against the calendar, since the lecture keeps its date.
+- **Free rooms** are not offered for those days.
+- **Lectures that already fall on those days** when the holiday or exam week is created are left as they are. Cancel them with tickets, so that everyone affected is notified. Deleting a holiday or exam week opens its days again; it does not bring back lectures that publishing skipped.
 
 ## Plain information, not conflicts
 

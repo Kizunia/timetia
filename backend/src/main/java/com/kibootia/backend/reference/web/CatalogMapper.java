@@ -1,6 +1,7 @@
 package com.kibootia.backend.reference.web;
 
 import com.kibootia.backend.reference.application.AcademicTerm;
+import com.kibootia.backend.reference.application.CalendarClosure;
 import com.kibootia.backend.reference.application.Faculty;
 import com.kibootia.backend.reference.application.Room;
 import com.kibootia.backend.reference.application.Subject;
@@ -29,6 +30,11 @@ final class CatalogMapper {
 	static TermResponse toResponse(AcademicTerm term) {
 		return new TermResponse(term.id(), term.code(), term.name(), term.startDate(), term.endDate(), term.version(),
 				term.createdAt(), term.updatedAt());
+	}
+
+	static ClosureResponse toResponse(CalendarClosure closure) {
+		return new ClosureResponse(closure.id(), closure.kind(), closure.name(), closure.startDate(), closure.endDate(),
+				closure.version(), closure.createdAt(), closure.updatedAt());
 	}
 
 }

@@ -4,7 +4,7 @@
 - **Module:** lecture-rescheduling
 - **Status:** draft
 - **Owner:** ishanKulkarni13
-- **Last updated:** 2026-11-25
+- **Last updated:** 2026-11-26
 
 History of business-logic decisions, in the order they were taken with the owner. Each line links to the file that now holds the rule.
 
@@ -79,3 +79,7 @@ History of business-logic decisions, in the order they were taken with the owner
 - A Super Admin builds the campus and publishes timetables under Administration, and links a faculty member to an account (`PUT /api/v1/faculties/{id}/account`).
 - The demo accounts are those of `pnpm seed`; the three extra Keycloak users planned for this phase were not added.
 - Shared courses are marked deferred.
+
+## 2026-11-26 Phase 4
+
+- A Super Admin keeps holidays and exam weeks (`/api/v1/academic-closures`, Campus setup "Holidays" tab); publishing skips their days, and a ticket that moves or adds a lecture onto one is conflicted as outside the calendar, while lectures already on them are left to be cancelled with tickets ([conflict rules](rules/conflict-rules.md)).

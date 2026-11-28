@@ -133,6 +133,7 @@ const MESSAGES: Record<string, string> = {
   "reference.room_not_found": "That room could not be found.",
   "reference.faculty_not_found": "That faculty member could not be found.",
   "reference.term_not_found": "That term could not be found.",
+  "reference.closure_not_found": "That holiday or exam week could not be found.",
   "reference.teaching_assignment_not_found": "That teaching assignment could not be found.",
   "notes.not_found": "That note could not be found.", // module:notes
   "notes.duplicate_title": "You already have a note with this title.", // module:notes

@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { browserApi, unwrap } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema.gen";
-import type { ROOM_TYPE_LABEL, SESSION_LABEL } from "@/lib/labels";
+import type { CLOSURE_KIND_LABEL, ROOM_TYPE_LABEL, SESSION_LABEL } from "@/lib/labels";
 
 type Schemas = components["schemas"];
 
@@ -22,9 +22,10 @@ export type ResourceKey =
   | "rooms"
   | "faculties"
   | "academic-terms"
+  | "academic-closures"
   | "teaching-assignments";
 
-/** A row of any of the eight campus lists. Which of the optional fields it has depends on the list. */
+/** A row of any of the campus lists. Which of the optional fields it has depends on the list. */
 export interface Row {
   id: string;
   version: number;
@@ -41,10 +42,11 @@ export interface Row {
   userId?: string | null;
   startDate?: string;
   endDate?: string;
+  kind?: keyof typeof CLOSURE_KIND_LABEL;
 }
 
 /**
- * The eight lists share one shape (api-reference.md section 7), so one set of calls serves them all. The path is typed as one
+ * The campus lists share one shape (api-reference.md section 7), so one set of calls serves them all. The path is typed as one
  * of them for the client's sake; the rows are read through {@link Row}.
  */
 const pathOf = (key: ResourceKey) => `/api/v1/${key}` as "/api/v1/subjects";
