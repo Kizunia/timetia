@@ -89,14 +89,15 @@ public class NotificationService {
 
 	/**
 	 * Adds the actor's name, the ticket's kind and lecture, and whether the caller may open it. Names and tickets are one
-	 * lookup each for all of them; visibility is asked once for each ticket on the page, with the rules for reading it.
+	 * lookup each for all of them; visibility is asked once for all the tickets on the page, with the rules for reading
+	 * them.
 	 */
 	private Map<UUID, NotificationView> viewsOf(List<Notification> found) {
 		Set<UUID> actorIds = found.stream().map(Notification::actorUserId).filter(Objects::nonNull).collect(Collectors.toSet());
 		Set<UUID> ticketIds = found.stream().map(Notification::ticketId).filter(Objects::nonNull).collect(Collectors.toSet());
 		Map<UUID, UserSummary> actors = this.users.find(actorIds);
 		Map<UUID, TicketSummary> summaries = this.tickets.summariesOf(ticketIds);
-		Set<UUID> visible = ticketIds.stream().filter(this.visibility::visibleToCaller).collect(Collectors.toSet());
+		Set<UUID> visible = this.visibility.visibleToCaller(ticketIds);
 		return found.stream().collect(Collectors.toMap(Notification::id, (notification) -> {
 			UserSummary actor = (notification.actorUserId() == null) ? null : actors.get(notification.actorUserId());
 			TicketSummary ticket = (notification.ticketId() == null) ? null : summaries.get(notification.ticketId());

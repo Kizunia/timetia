@@ -71,7 +71,12 @@ class CatalogAdminApiIT extends AdminApiTest {
 
 		String department = read(post(admin(), "/api/v1/departments", "{\"code\":\"CSE\",\"name\":\"CS\"}")
 			.andExpect(status().isCreated()), "$.id");
-		UUID user = UUID.randomUUID();
+		// The account must be one the app knows.
+		post(admin(), "/api/v1/faculties", "{\"code\":\"F001\",\"name\":\"Dr Rao\",\"departmentId\":\"" + department
+				+ "\",\"userId\":\"" + UUID.randomUUID() + "\"}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[*].field", hasItem("userId")));
+		UUID user = signIn(ALICE);
 		post(admin(), "/api/v1/faculties", "{\"code\":\"F001\",\"name\":\"Dr Rao\",\"departmentId\":\"" + department
 				+ "\",\"userId\":\"" + user + "\"}")
 			.andExpect(status().isCreated())

@@ -8,11 +8,16 @@ import org.junit.jupiter.api.Test;
 import com.kibootia.backend.rescheduling.ReschedulingApiTest;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** The names an issue carries so that a screen never shows an id: the people, the place and the faculty mentioned. */
+/**
+ * The names an issue carries so that a screen never shows an id: the people, the place and the faculty mentioned, and which
+ * linked tickets the caller may open.
+ */
 class IssueNamesApiIT extends ReschedulingApiTest {
 
 	@Test
@@ -51,6 +56,37 @@ class IssueNamesApiIT extends ReschedulingApiTest {
 		get(user(br), "/api/v1/issues/" + issue).andExpect(status().isOk())
 			.andExpect(jsonPath("$.mentionedFaculty[0].id").value(this.facultyRao))
 			.andExpect(jsonPath("$.mentionedFaculty[0].name").doesNotExist());
+	}
+
+	@Test
+	@DisplayName("each linked ticket says whether the caller may open it, decided per ticket, on one issue and in a list")
+	void linkedTicketsCarryTheirVisibility() throws Exception {
+		UUID cr = personWith("CR", this.divisionCseA);
+		String issue = read(post(user(cr), "/api/v1/issues", "{\"sessionType\":\"THEORY\",\"divisionId\":\""
+				+ this.divisionCseA + "\",\"title\":\"Move OOP\",\"mentionedFacultyIds\":[\"" + this.facultyRao + "\"]}")
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.linkedTickets", hasSize(0))), "$.id");
+		// Rao links a theory ticket of the division, which the CR may see, and a lab ticket, which a division grant does not
+		// cover: the CR holds a ticket permission and still may not open that one.
+		String theory = raise(RAO_USER, move(lecture(this.theoryOop, "2026-07-06"), "2026-07-09", 9, 10, this.room101));
+		String lab = raise(RAO_USER, cancel(lecture(this.labA1, "2026-07-07"), "Away"));
+		String path = "/api/v1/issues/" + issue + "/links";
+		post(user(RAO_USER), path, "{\"ticketId\":\"" + theory + "\"}").andExpect(status().isOk());
+		post(user(RAO_USER), path, "{\"ticketId\":\"" + lab + "\"}").andExpect(status().isOk())
+			.andExpect(jsonPath("$.linkedTickets[*].visible", contains(true, true)));
+		get(user(cr), "/api/v1/tickets/" + lab).andExpect(status().isNotFound());
+		get(user(cr), "/api/v1/tickets/" + theory).andExpect(status().isOk());
+
+		get(user(cr), "/api/v1/issues/" + issue).andExpect(status().isOk())
+			.andExpect(jsonPath("$.linkedTicketIds", containsInAnyOrder(theory, lab)))
+			.andExpect(jsonPath("$.linkedTickets", hasSize(2)))
+			.andExpect(jsonPath("$.linkedTickets[?(@.id == '" + theory + "')].visible", contains(true)))
+			.andExpect(jsonPath("$.linkedTickets[?(@.id == '" + lab + "')].visible", contains(false)));
+		get(user(cr), "/api/v1/issues").andExpect(status().isOk())
+			.andExpect(jsonPath("$.items[0].linkedTickets[?(@.id == '" + theory + "')].visible", contains(true)))
+			.andExpect(jsonPath("$.items[0].linkedTickets[?(@.id == '" + lab + "')].visible", contains(false)));
+		get(user(RAO_USER), "/api/v1/issues/" + issue).andExpect(status().isOk())
+			.andExpect(jsonPath("$.linkedTickets[*].visible", contains(true, true)));
 	}
 
 }

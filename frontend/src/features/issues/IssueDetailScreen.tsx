@@ -37,9 +37,8 @@ export function IssueDetailScreen({ id }: { id: string }) {
 }
 
 function IssueBody({ issue }: { issue: Issue }) {
-  const { me, hasAny } = usePermissions();
+  const { me } = usePermissions();
   const { facultyIds } = useMyPlaces();
-  const canSeeTickets = hasAny("rescheduling.tickets.view", "rescheduling.tickets.view-in-scope");
   const mentioned = issue.mentionedFaculty.map((f) => f.name ?? "a removed teacher").join(", ");
 
   return (
@@ -55,17 +54,18 @@ function IssueBody({ issue }: { issue: Issue }) {
       </p>
       {issue.description && <p className="whitespace-pre-wrap">{issue.description}</p>}
       <p className="text-sm">Concerns: {mentioned || "no one in particular"}</p>
-      {issue.linkedTicketIds.length > 0 && (
+      {issue.linkedTickets.length > 0 && (
         <p className="text-sm">
           Answered by:{" "}
-          {issue.linkedTicketIds.map((ticketId) =>
-            canSeeTickets ? (
-              <Link key={ticketId} href={`/tickets/${ticketId}`} className="mr-2 text-primary underline underline-offset-2">
-                ticket {ticketId.slice(-6)}
+          {/* The server decides per ticket whether the caller may open it: a ticket permission alone is not enough. */}
+          {issue.linkedTickets.map((ticket) =>
+            ticket.visible ? (
+              <Link key={ticket.id} href={`/tickets/${ticket.id}`} className="mr-2 text-primary underline underline-offset-2">
+                ticket {ticket.id.slice(-6)}
               </Link>
             ) : (
-              <span key={ticketId} className="mr-2">
-                ticket {ticketId.slice(-6)}
+              <span key={ticket.id} className="mr-2">
+                ticket {ticket.id.slice(-6)}
               </span>
             ),
           )}
