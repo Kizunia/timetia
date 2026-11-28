@@ -291,10 +291,6 @@ public class TicketService {
 		if (series.isEmpty()) {
 			throw ApiException.conflict(NOT_WEEKLY, "Only a lecture of the weekly timetable can be changed permanently.");
 		}
-		if (!lecture.slot().date().equals(lecture.baseSlot().date())) {
-			throw invalid(List.of(new ApiFieldError("lectureId", "moved_lecture",
-					"This lecture has been moved to another date. Raise the permanent change on one still on its weekly date.")));
-		}
 		// The lecture raised on is checked as any move is; the rest of the series follow it by the same number of days.
 		NewTicket.Change first = validated(TicketType.RESCHEDULE, lecture, draft.target(), draft.reason(), null);
 		LectureSlot to = draft.target();
@@ -314,6 +310,12 @@ public class TicketService {
 			LectureSlot there = new LectureSlot(date, to.startTime(), to.endTime(), to.mode(), to.roomId(), to.meetingLink());
 			changes.add(new NewTicket.Change(ChangeOperation.MOVE, later.id(), later.revision(), there, null, null, null,
 					later.facultyId()));
+		}
+		// The shift is counted from where this lecture is now. If it was moved once, that is not where the other weeks are,
+		// so they would land on the wrong weekday. With no other week to follow (they were all changed already) it is fine.
+		if (changes.size() > 1 && !lecture.slot().date().equals(lecture.baseSlot().date())) {
+			throw invalid(List.of(new ApiFieldError("lectureId", "moved_lecture",
+					"This lecture has been moved to another date. Raise the permanent change on one still on its weekly date.")));
 		}
 		LectureRef ref = new LectureRef(lecture.assignmentId(), lecture.departmentId(), lecture.divisionId(), lecture.batchId(),
 				lecture.sessionType(), lecture.facultyId());
