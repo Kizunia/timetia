@@ -95,7 +95,8 @@ class OpenApiContractIT {
 				"/api/v1/departments", "/api/v1/departments/{id}", "/api/v1/divisions", "/api/v1/divisions/{id}",
 				"/api/v1/batches", "/api/v1/batches/{id}", "/api/v1/subjects", "/api/v1/subjects/{id}", "/api/v1/rooms",
 				"/api/v1/rooms/{id}", "/api/v1/faculties", "/api/v1/faculties/{id}", "/api/v1/faculties/{id}/account", "/api/v1/academic-terms",
-				"/api/v1/academic-terms/{id}", "/api/v1/teaching-assignments", "/api/v1/teaching-assignments/{id}",
+				"/api/v1/academic-terms/{id}", "/api/v1/academic-closures", "/api/v1/academic-closures/{id}",
+				"/api/v1/teaching-assignments", "/api/v1/teaching-assignments/{id}",
 				// The base timetable and its live view.
 				"/api/v1/timetable/versions", "/api/v1/timetable/versions/{id}", "/api/v1/timetable/versions/{id}/entries",
 				"/api/v1/timetable/versions/{id}/entries/{entryId}", "/api/v1/timetable/versions/{id}/publish",
@@ -103,7 +104,7 @@ class OpenApiContractIT {
 				// Tickets that reschedule or cancel a lecture.
 				"/api/v1/tickets", "/api/v1/tickets/{id}", "/api/v1/tickets/{id}/apply", "/api/v1/tickets/{id}/withdraw",
 				"/api/v1/tickets/{id}/submit", "/api/v1/tickets/{id}/review", "/api/v1/tickets/{id}/escalate", "/api/v1/tickets/{id}/revert",
-				"/api/v1/tickets/{id}/reviewer-candidates", "/api/v1/timetable/free-rooms",
+				"/api/v1/tickets/{id}/reviewer-candidates", "/api/v1/tickets/{id}/history", "/api/v1/timetable/free-rooms",
 				"/api/v1/issues", "/api/v1/issues/{id}",
 				"/api/v1/issues/{id}/close", "/api/v1/issues/{id}/mentions", "/api/v1/issues/{id}/links",
 				"/api/v1/notifications", "/api/v1/notifications/unread-count", "/api/v1/notifications/{id}/read",

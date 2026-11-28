@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/api/v1/academic-closures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["academicClosuresList"];
+        put?: never;
+        post: operations["academicClosuresCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/academic-closures/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["academicClosuresGet"];
+        put?: never;
+        post?: never;
+        delete: operations["academicClosuresDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/academic-terms": {
         parameters: {
             query?: never;
@@ -820,6 +852,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tickets/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ticketsHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tickets/{id}/revert": {
         parameters: {
             query?: never;
@@ -1297,6 +1345,23 @@ export interface components {
             substituteFacultyName?: string | null;
             target?: components["schemas"]["TargetResponse"];
         };
+        ClosureResponse: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date */
+            endDate: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "HOLIDAY" | "EXAM_WEEK";
+            name: string;
+            /** Format: date */
+            startDate: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: int64 */
+            version: number;
+        };
         ConflictResponse: {
             /**
              * Format: uuid
@@ -1315,7 +1380,7 @@ export interface components {
             lectureId?: string | null;
             message: string;
             /** @enum {string} */
-            type: "FACULTY_BUSY" | "DIVISION_BUSY" | "BATCH_BUSY" | "ROOM_OCCUPIED" | "SAME_SLOT_TICKET" | "OUTSIDE_CALENDAR" | "OUTSIDE_SLOT_GRID" | "OCCURRENCE_CHANGED";
+            type: "FACULTY_BUSY" | "DIVISION_BUSY" | "BATCH_BUSY" | "ROOM_OCCUPIED" | "ROOM_UNFIT" | "SAME_SLOT_TICKET" | "OUTSIDE_CALENDAR" | "OUTSIDE_SLOT_GRID" | "OCCURRENCE_CHANGED";
         };
         Counts: {
             /**
@@ -1347,6 +1412,15 @@ export interface components {
             /** Format: uuid */
             divisionId: string;
             name: string;
+        };
+        CreateClosureRequest: {
+            /** Format: date */
+            endDate: string;
+            /** @enum {string} */
+            kind: "HOLIDAY" | "EXAM_WEEK";
+            name: string;
+            /** Format: date */
+            startDate: string;
         };
         CreateDepartmentRequest: {
             code: string;
@@ -1596,6 +1670,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             linkedTicketIds: string[];
+            linkedTickets: components["schemas"]["LinkedTicket"][];
             mentionedFaculty: components["schemas"]["MentionedFaculty"][];
             mentionedFacultyIds: string[];
             openerName?: string | null;
@@ -1652,6 +1727,11 @@ export interface components {
         LinkRequest: {
             /** Format: uuid */
             ticketId: string;
+        };
+        LinkedTicket: {
+            /** Format: uuid */
+            id: string;
+            visible: boolean;
         };
         LiveLectureResponse: {
             batchCode?: string | null;
@@ -1834,6 +1914,10 @@ export interface components {
             items: components["schemas"]["BatchResponse"][];
             page: components["schemas"]["PageInfo"];
         };
+        PageResponseClosureResponse: {
+            items: components["schemas"]["ClosureResponse"][];
+            page: components["schemas"]["PageInfo"];
+        };
         PageResponseDepartmentResponse: {
             items: components["schemas"]["DepartmentResponse"][];
             page: components["schemas"]["PageInfo"];
@@ -1966,6 +2050,8 @@ export interface components {
             /** @enum {string} */
             decision: "APPROVE" | "REJECT" | "ACKNOWLEDGE";
             reason?: string;
+            /** Format: int64 */
+            version?: number;
         };
         ReviewResponse: {
             /** @enum {string} */
@@ -2133,6 +2219,37 @@ export interface components {
             updatedAt: string;
             /** Format: int64 */
             version: number;
+        };
+        TicketHistoryEntryResponse: {
+            /**
+             * @description SYSTEM when no user acted, ERASED when the user is gone.
+             * @enum {string}
+             */
+            actor: "SYSTEM" | "USER" | "ERASED";
+            /** @description Their current name; absent for the system and for a user who is gone. */
+            actorName?: string | null;
+            /**
+             * Format: uuid
+             * @description Who acted; absent for the system.
+             */
+            actorUserId?: string | null;
+            /** @description Details recorded with the event, such as from, to, decision, capacity, type or path. */
+            details: {
+                [key: string]: string;
+            };
+            /** @description What happened: created, edited, submitted, reviewed, rejected, escalated, applied, blocked, conflicted, conflict-cleared, withdrawn, expired or reverted. */
+            event: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** @description The reason the reviewer gave; reviews only. */
+            reason?: string | null;
+            /**
+             * Format: int32
+             * @description The revision a review answered; reviews only.
+             */
+            revisionNo?: number | null;
         };
         TicketResponse: {
             /** Format: uuid */
@@ -2322,6 +2439,269 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    academicClosuresList: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+                sort?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseClosureResponse"];
+                };
+            };
+            /** @description The request is malformed or fails validation; see `errors`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An unexpected failure; quote the `traceId`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    academicClosuresCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClosureRequest"];
+            };
+        };
+        responses: {
+            /** @description The holiday or exam week was created; `Location` is its URL. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosureResponse"];
+                };
+            };
+            /** @description The request is malformed or fails validation; see `errors`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The record changed meanwhile, or the request clashes with its state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An unexpected failure; quote the `traceId`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    academicClosuresGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosureResponse"];
+                };
+            };
+            /** @description The request is malformed or fails validation; see `errors`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no such record, or the caller may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An unexpected failure; quote the `traceId`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    academicClosuresDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is malformed or fails validation; see `errors`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no such record, or the caller may not see it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An unexpected failure; quote the `traceId`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     academicTermsList: {
         parameters: {
             query?: {
@@ -8021,6 +8401,73 @@ export interface operations {
             };
             /** @description The record changed meanwhile, or the request clashes with its state. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An unexpected failure; quote the `traceId`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ticketsHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketHistoryEntryResponse"][];
+                };
+            };
+            /** @description The request is malformed or fails validation; see `errors`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no such record, or the caller may not see it. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

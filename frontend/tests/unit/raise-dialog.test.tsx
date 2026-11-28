@@ -91,6 +91,31 @@ describe("raising a ticket for a lecture", () => {
     expect(screen.queryByRole("option", { name: "Dr Rao (RAO)" })).not.toBeInTheDocument();
   });
 
+  it("drops a room that is not free at the time, and says so", async () => {
+    const stub = stubApi((call) =>
+      call.path === "/api/v1/timetable/free-rooms"
+        ? json([{ id: "r-2", code: "R102", roomType: "CLASSROOM", capacity: 60, fits: true }])
+        : json({ faculty: [], assignments: [] }),
+    );
+    renderScreen(<RaiseDialog kind="RESCHEDULE" lecture={LECTURE} open onOpenChange={() => {}} />);
+
+    expect(await screen.findByText(/is not free at this time/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Create ticket" }));
+
+    expect(await screen.findByText("Choose a room", { selector: "#slot-room-error" })).toBeInTheDocument();
+    expect(posted(stub.calls)).toBeUndefined();
+  });
+
+  it("offers a two-hour lecture only the starts that end by 20:00", async () => {
+    api();
+    renderScreen(<RaiseDialog kind="RESCHEDULE" lecture={{ ...LECTURE, endTime: "11:00:00" }} open onOpenChange={() => {}} />);
+
+    await userEvent.click(await screen.findByRole("combobox", { name: "Starts" }));
+
+    expect(screen.getByRole("option", { name: "18:00" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "19:00" })).not.toBeInTheDocument();
+  });
+
   it("puts a server's message about the room under the room", async () => {
     api(() => problem(400, "validation_failed", { errors: [{ field: "target.roomId", code: "room_required", message: "Choose a room that exists." }] }));
     renderScreen(<RaiseDialog kind="RESCHEDULE" lecture={LECTURE} open onOpenChange={() => {}} />);

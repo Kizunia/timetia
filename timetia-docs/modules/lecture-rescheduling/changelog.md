@@ -4,7 +4,7 @@
 - **Module:** lecture-rescheduling
 - **Status:** draft
 - **Owner:** ishanKulkarni13
-- **Last updated:** 2026-11-25
+- **Last updated:** 2026-11-26
 
 History of business-logic decisions, in the order they were taken with the owner. Each line links to the file that now holds the rule.
 
@@ -79,3 +79,12 @@ History of business-logic decisions, in the order they were taken with the owner
 - A Super Admin builds the campus and publishes timetables under Administration, and links a faculty member to an account (`PUT /api/v1/faculties/{id}/account`).
 - The demo accounts are those of `pnpm seed`; the three extra Keycloak users planned for this phase were not added.
 - Shared courses are marked deferred.
+
+## 2026-11-26 Phase 4
+
+- Each ticket shows its history, oldest first: what happened, who did it and when, read from the audit log (`GET /api/v1/tickets/{id}/history`, [audit log](requirements/audit-log.md)).
+- A Super Admin keeps holidays and exam weeks (`/api/v1/academic-closures`, Campus setup "Holidays" tab); publishing skips their days, and a ticket that moves or adds a lecture onto one is conflicted as outside the calendar, while lectures already on them are left to be cancelled with tickets ([conflict rules](rules/conflict-rules.md)).
+- Room fit is a blocking conflict, by room type only: a change that puts a lecture in a room of the wrong kind is refused as `ROOM_UNFIT` (not for a substitute, a revert or the base timetable; seats stay unchecked) ([rooms](rules/rooms-and-location.md)).
+- Reverting the later of two changes makes the earlier one revertible again. A permanent change is reverted for the weeks that can still go back. Another person's draft or rejected revert no longer blocks a revert ([reverts](rules/reverts.md)).
+- A new timetable version never discards a live extra lecture, including one whose later change was reverted, or a ticket applied while it was publishing. A cancelled extra lecture no longer blocks publishing. A substitute under review is rechecked when the substitute's time is taken ([reverts](rules/reverts.md)).
+- An author may edit, send, escalate or apply a ticket only while they could still raise it; a meeting link must be an http or https address; only a head of the department may be asked as the HOD; reviews can name the version they answer; and ticket review, expiry and permanent-change edge cases were fixed ([ticket lifecycle](rules/ticket-lifecycle.md)). CSV reports no longer let a cell run as a spreadsheet formula.

@@ -5,8 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { visibleAdminSections } from "@/components/SiteHeader";
 import { AddEntryForm } from "@/features/setup/components/AddEntryForm";
+import { LinkAccountDialog } from "@/features/setup/components/LinkAccountDialog";
 import { PublishButton } from "@/features/setup/components/PublishButton";
 import { ResourceTable } from "@/features/setup/components/ResourceTable";
+import { VersionList } from "@/features/setup/components/VersionList";
+import type { Row } from "@/features/setup/api";
 import { RESOURCES } from "@/features/setup/resources";
 import { bodyOf, schemaFor } from "@/features/setup/schemas";
 
@@ -84,6 +87,28 @@ describe("a campus list", () => {
       sessionType: "THEORY",
     });
   });
+
+  it("creates a holiday with its kind, name and days", async () => {
+    const stub = api(() =>
+      json({ id: "c-1", version: 0, kind: "HOLIDAY", name: "Independence Day", startDate: "2026-08-15", endDate: "2026-08-15" }, 201),
+    );
+    renderScreen(<ResourceTable resource={resource("academic-closures")} />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "New holiday or exam week" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Kind" }));
+    await userEvent.click(screen.getByRole("option", { name: "Holiday" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "Independence Day");
+    await userEvent.type(screen.getByLabelText("First day"), "2026-08-15");
+    await userEvent.type(screen.getByLabelText("Last day"), "2026-08-15");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    await waitFor(() =>
+      expect(sent(stub.calls, "POST")).toMatchObject({
+        path: "/api/v1/academic-closures",
+        body: { kind: "HOLIDAY", name: "Independence Day", startDate: "2026-08-15", endDate: "2026-08-15" },
+      }),
+    );
+  });
 });
 
 describe("a draft timetable", () => {
@@ -134,6 +159,38 @@ describe("a draft timetable", () => {
     await userEvent.click(screen.getByRole("button", { name: "Publish timetable" }));
 
     await waitFor(() => expect(success).toHaveBeenCalledWith("Published: 20 lectures created, 3 replaced"));
+  });
+});
+
+describe("linking an account", () => {
+  it("asks for the account again once the search changes", async () => {
+    stubApi(() => json(pageOf([{ id: "u-1", name: "Asha Rao", email: null }])));
+    renderScreen(<LinkAccountDialog faculty={{ id: "f-1", name: "Dr Rao", version: 0 } as Row} onClose={() => {}} />);
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Account" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Asha Rao" }));
+    expect(screen.getByRole("button", { name: "Link" })).toBeEnabled();
+
+    await userEvent.type(screen.getByRole("textbox", { name: "Search accounts" }), "m");
+
+    expect(screen.getByRole("button", { name: "Link" })).toBeDisabled();
+  });
+});
+
+describe("the list of timetables", () => {
+  it("deletes a draft only after a confirmation", async () => {
+    const stub = stubApi((call) => {
+      if (call.method === "DELETE") return new Response(null, { status: 204 });
+      if (call.path !== "/api/v1/timetable/versions") return json(pageOf([]));
+      return json(pageOf([{ id: "v-1", divisionId: "d", termId: "t", effectiveFrom: "2026-07-06", status: "DRAFT", version: 0 }]));
+    });
+    renderScreen(<VersionList />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Delete draft" }));
+    expect(sent(stub.calls, "DELETE")).toBeUndefined();
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(sent(stub.calls, "DELETE")?.path).toBe("/api/v1/timetable/versions/v-1"));
   });
 });
 

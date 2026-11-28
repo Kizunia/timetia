@@ -60,7 +60,7 @@ function page(items: unknown[], number = 0, totalPages = 1) {
 const faculty = (id: string, name: string) => ({ id, code: name, name, departmentId: "p-1", hasAccount: true });
 
 interface Campus {
-  live?: (call: Call) => Response;
+  live?: (call: Call) => Response | Promise<Response>;
   myFaculty?: unknown[];
   lecture?: (call: Call) => Response;
 }
@@ -231,6 +231,21 @@ describe("the timetable screen", () => {
     expect(stub.calls.some((call) => call.path === "/api/v1/timetable/live/l-1")).toBe(true);
   });
 
+  it("makes no link of a meeting link that is not a web address", async () => {
+    const user = userEvent.setup();
+    stubCampus({
+      live: () => json(page([lecture("l-1")])),
+      lecture: () => json(lecture("l-1", { mode: "ONLINE", roomCode: null, meetingLink: "javascript:alert(1)" })),
+    });
+    renderScreen(<TimetableScreen />, viewer());
+
+    await user.click(await screen.findByRole("button", { name: /^OOP/ }));
+
+    const sheet = await screen.findByRole("dialog");
+    expect(await within(sheet).findByText("OOP: Object-Oriented Programming")).toBeInTheDocument();
+    expect(within(sheet).queryByRole("link", { name: "Join the meeting" })).not.toBeInTheDocument();
+  });
+
   it("says so when the lecture cannot be loaded", async () => {
     const user = userEvent.setup();
     stubCampus({ live: () => json(page([lecture("l-1")])) });
@@ -254,6 +269,38 @@ describe("the timetable screen", () => {
 
     await user.click(within(sheet).getByRole("button", { name: "Close" }));
     expect(replace).toHaveBeenCalledWith("/timetable");
+  });
+
+  it("opens the sheet of a linked lecture that cannot be loaded, to say why", async () => {
+    search.value = "lecture=l-404";
+    stubCampus();
+    renderScreen(<TimetableScreen />, viewer());
+
+    const sheet = await screen.findByRole("dialog");
+    expect(await within(sheet).findByText("That lecture could not be found, or you may not see it.")).toBeInTheDocument();
+  });
+
+  it("forgets the open lecture when the screen is left", async () => {
+    const user = userEvent.setup();
+    stubCampus({ live: () => json(page([lecture("l-1")])), lecture: () => json(lecture("l-1")) });
+    const { unmount } = renderScreen(<TimetableScreen />, viewer());
+    await user.click(await screen.findByRole("button", { name: /^OOP/ }));
+    expect(useTimetableUi.getState().selectedLectureId).toBe("l-1");
+
+    unmount();
+
+    expect(useTimetableUi.getState().selectedLectureId).toBeNull();
+  });
+
+  it("does not call the next week empty while it is still being read", async () => {
+    const user = userEvent.setup();
+    stubCampus({ live: (call) => (call.query.get("from") === MONDAY ? json(page([])) : new Promise<Response>(() => {})) });
+    renderScreen(<TimetableScreen />, viewer());
+    await screen.findByText("There are no lectures this week");
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(screen.queryByText("There are no lectures this week")).not.toBeInTheDocument();
   });
 
   it("tells a person with no role in Timetia, when the week is empty", async () => {

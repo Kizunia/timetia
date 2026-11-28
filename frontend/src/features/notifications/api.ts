@@ -1,6 +1,7 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 
 import { browserApi, unwrap } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema.gen";
@@ -18,7 +19,15 @@ export function useUnreadCount() {
   });
 }
 
+/** One page of notifications, read again whenever the unread count changes. */
 export function useNotifications(params: { page: number; size: number; unread?: boolean }) {
+  const client = useQueryClient();
+  const unread = useUnreadCount().data;
+  const seen = useRef(unread);
+  useEffect(() => {
+    if (seen.current !== undefined && seen.current !== unread) void client.invalidateQueries({ queryKey: ["notifications"] });
+    seen.current = unread;
+  }, [unread, client]);
   return useQuery({
     queryKey: ["notifications", params],
     queryFn: async () => unwrap(await browserApi().GET("/api/v1/notifications", { params: { query: params } })),

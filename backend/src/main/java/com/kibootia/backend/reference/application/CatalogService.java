@@ -37,6 +37,9 @@ public class CatalogService {
 
 	public static final String DUPLICATE_CODE = "reference.duplicate_code";
 
+	/** The account is already linked to another faculty record; one person signs in as one teacher. */
+	public static final String ACCOUNT_ALREADY_LINKED = "reference.account_already_linked";
+
 	private final CatalogStore catalog;
 
 	private final CampusStore campus;
@@ -143,6 +146,10 @@ public class CatalogService {
 	public Faculty createFaculty(String code, String name, UUID departmentId, UUID userId) {
 		requireDepartment(departmentId);
 		String cleanCode = requireFreeCode(code, this.catalog.facultyCodeInUse(code.strip()));
+		if (userId != null) {
+			requireKnownUser(userId);
+			requireAccountFree(userId, null);
+		}
 		Faculty created = this.catalog.insertFaculty(cleanCode, name.strip(), departmentId, userId);
 		audit("reference.faculty.created", "faculty", created.id(), created.code());
 		return created;
@@ -179,9 +186,9 @@ public class CatalogService {
 		if (!this.catalog.facultyExists(id)) {
 			throw notFound(FACULTY_NOT_FOUND, "faculty");
 		}
-		if (userId != null && !this.users.find(Set.of(userId)).containsKey(userId)) {
-			throw ApiException.invalid(ProblemCodes.VALIDATION_FAILED, "The request contains invalid fields.",
-					List.of(new ApiFieldError("userId", "unknown_user", "There is no user with that ID.")));
+		if (userId != null) {
+			requireKnownUser(userId);
+			requireAccountFree(userId, id);
 		}
 		Faculty linked = this.catalog.updateFacultyUser(id, expectedVersion, userId);
 		this.auditLog.record(AuditEntry.of("reference.faculty.account-linked", "faculty", id)
@@ -252,6 +259,24 @@ public class CatalogService {
 			throw ApiException.conflict(DUPLICATE_CODE, "Something with this code already exists.");
 		}
 		return code.strip();
+	}
+
+	private void requireKnownUser(UUID userId) {
+		if (!this.users.find(Set.of(userId)).containsKey(userId)) {
+			throw ApiException.invalid(ProblemCodes.VALIDATION_FAILED, "The request contains invalid fields.",
+					List.of(new ApiFieldError("userId", "unknown_user", "There is no user with that ID.")));
+		}
+	}
+
+	/**
+	 * Refuses an account that another live faculty record already signs in as, because "my lectures" and the teacher's own
+	 * tickets would then belong to two teachers. {@code facultyId} is the record being linked, which may keep its own account.
+	 */
+	private void requireAccountFree(UUID userId, UUID facultyId) {
+		boolean taken = this.catalog.findFacultyIdsOfUser(userId).stream().anyMatch((linked) -> !linked.equals(facultyId));
+		if (taken) {
+			throw ApiException.conflict(ACCOUNT_ALREADY_LINKED, "This account is already linked to another faculty member.");
+		}
 	}
 
 	private void requireDepartment(UUID departmentId) {

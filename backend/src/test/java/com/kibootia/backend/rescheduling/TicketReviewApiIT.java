@@ -162,7 +162,7 @@ class TicketReviewApiIT extends ReschedulingApiTest {
 		answer(personWith("HOD", this.deptMe), ticket, "APPROVE", null).andExpect(status().isNotFound());
 
 		// A CR looks after the theory lectures of the division, not a lab, so asked about a lab they cannot even see it.
-		String lab = raise(ROY_USER, move(lecture(this.labA2, "2026-07-07"), "2026-07-09", 9, 11, this.room102));
+		String lab = raise(ROY_USER, move(lecture(this.labA2, "2026-07-07"), "2026-07-09", 9, 11, this.lab1));
 		UUID cr = personWith("CR", this.divisionCseA);
 		submit(ROY_USER, lab, reviewers(cr, "CR")).andExpect(status().isOk());
 		answer(cr, lab, "APPROVE", null).andExpect(status().isNotFound());
@@ -173,7 +173,7 @@ class TicketReviewApiIT extends ReschedulingApiTest {
 	@Test
 	@DisplayName("changing the people asked, or only the description, keeps the approvals; the author then applies the ticket")
 	void changingTheReviewersKeepsApprovals() throws Exception {
-		String lab = raise(ROY_USER, move(lecture(this.labA2, "2026-07-07"), "2026-07-09", 9, 11, this.room102));
+		String lab = raise(ROY_USER, move(lecture(this.labA2, "2026-07-07"), "2026-07-09", 9, 11, this.lab1));
 		UUID cr = personWith("CR", this.divisionCseA);
 		UUID br = personWith("BR", this.batchA2);
 		submit(ROY_USER, lab, reviewers(cr, "CR", br, "BR")).andExpect(status().isOk());
@@ -184,7 +184,7 @@ class TicketReviewApiIT extends ReschedulingApiTest {
 
 		// Asking only the BR, with the same plan: the BR's approval stands and nobody is left to answer.
 		String version = read(get(user(ROY_USER), "/api/v1/tickets/" + lab), "$.version");
-		put(user(ROY_USER), "/api/v1/tickets/" + lab, "{\"description\":\"Lab\",\"target\":" + target("2026-07-09", 9, 11, this.room102)
+		put(user(ROY_USER), "/api/v1/tickets/" + lab, "{\"description\":\"Lab\",\"target\":" + target("2026-07-09", 9, 11, this.lab1)
 				+ ",\"reviewers\":" + reviewerList(br, "BR") + ",\"version\":" + version + "}").andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("IN_REVIEW"))
 			.andExpect(jsonPath("$.reviews", hasSize(1)))

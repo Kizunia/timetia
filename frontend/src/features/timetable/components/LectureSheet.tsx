@@ -11,6 +11,7 @@ import { nameIndex } from "@/features/campus/lib/names";
 import { useLecture, type Lecture } from "@/features/timetable/api";
 import { lectureAudience, lectureFlags, lectureTitle } from "@/features/timetable/lib/describe";
 import { formatDay, formatDayLong, hhmm } from "@/lib/dates";
+import { isWebLink } from "@/lib/links";
 
 function Details({ lecture }: { lecture: Lecture }) {
   const faculties = useFaculties();
@@ -26,7 +27,7 @@ function Details({ lecture }: { lecture: Lecture }) {
         {lecture.mode === "ONLINE" ? (
           <>
             Online
-            {lecture.meetingLink && (
+            {lecture.meetingLink && isWebLink(lecture.meetingLink) && (
               <>
                 {" "}
                 <a

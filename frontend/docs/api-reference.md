@@ -84,7 +84,9 @@ Query: `date`, `startTime`, `endTime` (required, on the hour, 08:00 to 20:00, st
 { id, code, name, roomType, capacity?, fits: boolean }[]    // only rooms free for every hour asked; fits first, then by code
 ```
 `fits`: no `sessionType` → true; `LAB` → room is `LAB`; `THEORY` → `CLASSROOM`; `TUTORIAL` → `TUTORIAL_ROOM` or `CLASSROOM`.
-A room that does not fit is still offered (the server only suggests; the author picks).
+A room that does not fit is still listed, but a ticket that puts the lecture there gets the `ROOM_UNFIT` conflict and
+cannot be applied, so the room picker shows it disabled.
+A Sunday → 400 field `date` code `sunday`; a holiday or a day of an exam week → 400 field `date` code `closed_day` (P4).
 
 ## 4. Tickets (exist unless marked)
 
@@ -120,7 +122,7 @@ ChangeResponse  { operation: "MOVE"|"CANCEL"|"REASSIGN_FACULTY"|"CREATE_EXTRA"|"
                   beforeFacultyId?, beforeFacultyName?: string /* +P2 */,
                   lecture?: { date, startTime, endTime, mode, roomCode?, subjectCode?, facultyName? } /* +P2, detail only: the lecture as it is NOW */ }
 Slot            { date, startTime, endTime, mode, roomId?, roomCode?: string /* +P2 */, meetingLink? }
-ConflictResponse{ type, message, lectureId?, conflictingLectureId?, conflictingTicketId? }
+ConflictResponse{ type, message, lectureId?, conflictingLectureId?, conflictingTicketId? }   // type: see domain.md 3.5 (incl. ROOM_UNFIT)
 ReviewResponse  { reviewerUserId, reviewerName?: string /* +P2 */, capacity: "HOD"|"CR"|"BR"|"AFFECTED_FACULTY"|"OTHER_FACULTY",
                   status: "PENDING"|"APPROVED"|"REJECTED"|"ACKNOWLEDGED", reason?, decidedAt?, revisionNo, escalation: boolean }
 ```
@@ -133,11 +135,12 @@ ReviewResponse  { reviewerUserId, reviewerName?: string /* +P2 */, capacity: "HO
 | `PUT /tickets/{id}` | `UpdateTicketRequest { description?, target?, reason?, substituteFacultyId?, reviewers?: {userId,capacity}[], version }` | 200 | 409 `ticket_not_editable`, `stale_ticket`; 400 |
 | `POST /tickets/{id}/apply` | none | 200 (`APPLIED`) | 409 `blocked_by_conflicts` (+`errors`), `ticket_expired`, `reviews_pending`, `needs_hod_approval`, `ticket_not_draft`, `timetable.slot_taken`; 403 |
 | `POST /tickets/{id}/submit` | `{ reviewers: {userId, capacity}[] }` | 200 (`IN_REVIEW`) | 400 `reviewers` errors; 409 `ticket_not_draft`, `ticket_expired`, `lecture_started` |
-| `POST /tickets/{id}/review` | `{ decision: "APPROVE"|"REJECT"|"ACKNOWLEDGE", reason? }` | 200 (may now be `APPLIED` or `REJECTED`, or still `IN_REVIEW`) | 400 `reason`/`decision`; 403 not asked; 409 `ticket_not_in_review`, `review_already_decided`, `ticket_expired` |
+| `POST /tickets/{id}/review` | `{ decision: "APPROVE"|"REJECT"|"ACKNOWLEDGE", reason?, version? }` | 200 (may now be `APPLIED` or `REJECTED`, or still `IN_REVIEW`) | 400 `reason`/`decision`; 403 not asked; 409 `ticket_not_in_review`, `review_already_decided`, `ticket_expired`, `stale_ticket` |
 | `POST /tickets/{id}/escalate` | `{ hodUserId }` | 200 (`IN_REVIEW`) | 409 `ticket_not_rejected`; 400 `reviewers` errors |
 | `POST /tickets/{id}/withdraw` | none | 200 (`WITHDRAWN`) | 409 `ticket_not_draft` |
 | `POST /tickets/{id}/revert` | `{ reason? }` (body optional) | **201 a new `REVERT` ticket** | 409 `ticket_not_applied`, `not_revertible`, `revert_exists`, `lecture_changed_since`, `lecture_started`, `original_slot_passed`; 403 |
 | `GET /tickets/{id}/reviewer-candidates` — **NEW (P2)** | | 200 `{ userId, name, capacity }[]`, unpaged | 404; 403 when not the author |
+| `GET /tickets/{id}/history` — **NEW (P4)** | | 200 `TicketHistoryEntryResponse[]`, oldest first, unpaged: `{ id, occurredAt, event: "created"\|"edited"\|"submitted"\|"reviewed"\|"rejected"\|"escalated"\|"applied"\|"blocked"\|"conflicted"\|"conflict-cleared"\|"withdrawn"\|"expired"\|"reverted", actor: "SYSTEM"\|"USER"\|"ERASED", actorUserId?, actorName?, revisionNo? /* reviews */, reason? /* reviews */, details: Record<string,string> /* from, to, decision, capacity, type, reviewers, path, ... */ }`. Read from the audit log; entries older than 365 days are gone. Allowed: people on the ticket (`ticket-audit.view`), roles covering its lecture (`ticket-audit.view-in-scope`), Super Admin (`audit.view-all`) | 404 `rescheduling.ticket_not_found` for anyone else; 403 `platform.email_not_verified` |
 
 ## 5. Issues (exist)
 
@@ -146,7 +149,8 @@ ReviewResponse  { reviewerUserId, reviewerName?: string /* +P2 */, capacity: "HO
 { id, status: "OPEN"|"CLOSED", sessionType, departmentId, divisionId, batchId?, title, description?,
   openerUserId, openerName?: string /* +P3 */, divisionCode?: string /* +P3 */,
   mentionedFacultyIds: string[], mentionedFaculty?: { id, name }[] /* +P3 */,
-  linkedTicketIds: string[], closedAt?, closedByUserId?, closedByName?: string /* +P3 */,
+  linkedTicketIds: string[],
+  linkedTickets: { id, visible: boolean }[] /* the same tickets; link by `visible`, not by permissions */, closedAt?, closedByUserId?, closedByName?: string /* +P3 */,
   version, createdAt, updatedAt }
 ```
 | Call | Body | Notes |
@@ -178,7 +182,7 @@ ReviewResponse  { reviewerUserId, reviewerName?: string /* +P2 */, capacity: "HO
 
 ## 7. Campus setup (exist; Super Admin, `timetable.config.manage`)
 
-All eight follow one shape: `GET /<res>` (page; `q` text filter on code/name; `sort` ∈ `code`, `name`, `createdAt`),
+All nine follow one shape (holidays have no `code`, no `q` and no `PUT`; see below): `GET /<res>` (page; `q` text filter on code/name; `sort` ∈ `code`, `name`, `createdAt`),
 `POST /<res>`, `GET /<res>/{id}`, `PUT /<res>/{id}` with `RenameRequest { name, version }` (**only the name can be
 changed**), `DELETE /<res>/{id}` (204). Duplicate code → 409 `reference.duplicate_code`.
 
@@ -191,12 +195,14 @@ changed**), `DELETE /<res>/{id}` (204). Duplicate code → 409 `reference.duplic
 | `/rooms` | `{ code, name, roomType, capacity? }` | `roomType`, `capacity?` | `q` |
 | `/faculties` | `{ code, name, departmentId, userId? }` | `departmentId`, `userId?` | `department`, `q` |
 | `/academic-terms` | `{ code, name, startDate, endDate }` (`endDate` → `end_before_start`) | `startDate`, `endDate` | `q` |
+| `/academic-closures` — **NEW (P4)** | `{ kind, name, startDate, endDate }` (`kind` is `HOLIDAY` or `EXAM_WEEK`) (`endDate` → `end_before_start`); 404 `reference.closure_not_found` | `kind`, `name`, `startDate`, `endDate` | `from`, `to` (closures sharing a day with the range); `sort` ∈ `startDate` (default, earliest first), `name`, `createdAt`; **no `PUT`** |
 | `/teaching-assignments` | `{ divisionId, subjectId, facultyId, sessionType, batchId? }` (`THEORY`: no batch → `batch_not_allowed`; lab/tutorial: batch of that division → `batch_required`, `unknown_batch`); duplicate → 409 `reference.duplicate_teaching_assignment` | all ids, `sessionType` | `division`, `faculty`, `subject`; **no `PUT`** |
 
 Every response also has `id`, `version`, `createdAt`, `updatedAt`.
 
 `PUT /faculties/{id}/account` — **NEW (P3)**: body `{ userId: string | null, version }` → `FacultyResponse`. Links or
-unlinks the sign-in account. `userId` → `unknown_user`.
+unlinks the sign-in account. `userId` → `unknown_user`. An account another live faculty record already holds → 409
+`reference.account_already_linked` (also on `POST /faculties` with a `userId`, which must name a known user).
 
 Users for the account picker: `GET /users?q&state&page&size` → page of `UserResponse { id, username?, email?, name, state, ... }`
 (admin, exists).

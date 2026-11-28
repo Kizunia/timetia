@@ -2,8 +2,8 @@ package com.kibootia.backend.timetable;
 
 /**
  * Why a change cannot be made (data model {@code conflict_type}). Every one blocks; nobody can override a conflict
- * (conflict rules). Room fit (type and seats) is not checked yet, because the data it needs, what each kind of session
- * requires and the strength of a division, is not held.
+ * (conflict rules). Room fit is checked by the kind of room only ({@link #ROOM_UNFIT}); seats are not, because the strength
+ * of a division or batch is not held.
  */
 public enum ConflictType {
 
@@ -19,10 +19,16 @@ public enum ConflictType {
 	/** The room is already in use in that time. */
 	ROOM_OCCUPIED,
 
+	/**
+	 * The room the change chose is of the wrong kind for the lecture: a lab needs a lab, a theory lecture a classroom, and a
+	 * tutorial a tutorial room or a classroom. Only the kind is compared, not the seats.
+	 */
+	ROOM_UNFIT,
+
 	/** Another ticket changed a lecture into that slot first. */
 	SAME_SLOT_TICKET,
 
-	/** A Sunday, or outside the term. Holidays and exam weeks are not held yet. */
+	/** A Sunday, a holiday, an exam week, or outside the term. */
 	OUTSIDE_CALENDAR,
 
 	/** Not on the hour, or outside 08:00 to 20:00. */

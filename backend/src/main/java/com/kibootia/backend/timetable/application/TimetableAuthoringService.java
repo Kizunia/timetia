@@ -31,6 +31,7 @@ import com.kibootia.backend.reference.AssignmentDetails;
 import com.kibootia.backend.reference.DivisionDetails;
 import com.kibootia.backend.reference.TermDetails;
 import com.kibootia.backend.timetable.LectureMode;
+import com.kibootia.backend.timetable.MeetingLinks;
 import com.kibootia.backend.timetable.LectureSlot;
 import com.kibootia.backend.timetable.domain.ClaimKey;
 import com.kibootia.backend.timetable.domain.ClaimKind;
@@ -235,14 +236,17 @@ public class TimetableAuthoringService {
 
 		// A change that has been applied is kept and re-checked, never discarded silently (timetable version changes). Carrying
 		// changes over to a new version is not built yet, so a version that would replace a changed lecture is refused.
-		long changed = this.occurrences.countChanged(version.divisionId(), from, toExclusive);
-		if (changed > 0) {
-			throw ApiException.conflict(CHANGES_WOULD_BE_LOST, changed + " lecture(s) this version would replace have an applied "
-					+ "change, which would be lost. Revert those changes first, or start the version after them.");
+		// The lectures are locked as they are counted, so a ticket cannot change one between the count and the replacement.
+		OccurrenceStore.Replaceable replaceable = this.occurrences.lockReplaceable(version.divisionId(), from, toExclusive);
+		if (replaceable.changed() > 0) {
+			throw ApiException.conflict(CHANGES_WOULD_BE_LOST, replaceable.changed()
+					+ " lecture(s) this version would replace have an applied change or are extra lectures, which would be "
+					+ "lost. Revert those changes or cancel the extra lectures first, or start the version after them.");
 		}
 
 		List<NewOccurrence> generated = generate(version, entries, assignments, from, to);
-		List<UUID> replaced = this.occurrences.supersede(version.divisionId(), from, toExclusive);
+		List<UUID> replaced = replaceable.ids();
+		this.occurrences.supersede(replaced);
 		this.claims.deleteOf(replaced);
 		List<Set<ClaimKey>> needed = generated.stream().map((lecture) -> claimsOf(lecture, assignments)).toList();
 		rejectWhatOtherLecturesHold(needed);
@@ -267,12 +271,20 @@ public class TimetableAuthoringService {
 
 	}
 
+	/**
+	 * The dated lectures of the entries from {@code from} to {@code to}. A holiday or a day of an exam week gets none: the
+	 * campus is closed then.
+	 */
 	private List<NewOccurrence> generate(TimetableVersion version, List<TimetableEntry> entries,
 			Map<UUID, AssignmentDetails> assignments, LocalDate from, LocalDate to) {
+		Set<LocalDate> closed = WeeklyDates.closedDays(this.directory.closures(from, to)
+			.stream()
+			.map((closure) -> new WeeklyDates.Range(closure.startDate(), closure.endDate()))
+			.toList(), from, to);
 		List<NewOccurrence> generated = new ArrayList<>();
 		for (TimetableEntry entry : entries) {
 			AssignmentDetails assignment = assignments.get(entry.assignmentId());
-			for (LocalDate date : WeeklyDates.of(entry.dayOfWeek(), from, to)) {
+			for (LocalDate date : WeeklyDates.of(entry.dayOfWeek(), from, to, closed)) {
 				generated.add(new NewOccurrence(entry.id(), version.id(), entry.assignmentId(), assignment.departmentId(),
 						assignment.divisionId(), assignment.batchId(), assignment.sessionType(), assignment.facultyId(),
 						new LectureSlot(date, entry.startTime(), entry.endTime(), entry.mode(), entry.roomId(),
@@ -337,8 +349,14 @@ public class TimetableAuthoringService {
 				errors.add(new ApiFieldError("meetingLink", "link_not_allowed", "Only an online lecture has a meeting link."));
 			}
 		}
-		else if (entry.roomId() != null) {
-			errors.add(new ApiFieldError("roomId", "room_not_allowed", "An online lecture has no room."));
+		else {
+			if (entry.roomId() != null) {
+				errors.add(new ApiFieldError("roomId", "room_not_allowed", "An online lecture has no room."));
+			}
+			if (entry.meetingLink() != null && !MeetingLinks.isWebLink(entry.meetingLink())) {
+				errors.add(new ApiFieldError("meetingLink", "invalid_link",
+						"A meeting link is a web address that starts with http:// or https://."));
+			}
 		}
 		requireValid(errors);
 		return assignment;

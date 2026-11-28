@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import com.kibootia.backend.rescheduling.domain.ChangeOperation;
 import com.kibootia.backend.rescheduling.domain.CheckTrigger;
 import com.kibootia.backend.rescheduling.domain.ReviewStatus;
 import com.kibootia.backend.timetable.LectureConflict;
@@ -28,6 +29,13 @@ public interface TicketStore {
 
 	Optional<Ticket> find(UUID id);
 
+	/**
+	 * Holds the ticket until the transaction ends, so that others who lock it wait. It must be the first thing the
+	 * transaction reads, for what is read after it to include what the holder before committed. Does nothing for a ticket
+	 * that does not exist.
+	 */
+	void lock(UUID id);
+
 	/** The changes a ticket makes, in order. */
 	List<TicketChange> changesOf(UUID ticketId);
 
@@ -40,11 +48,20 @@ public interface TicketStore {
 	 */
 	Ticket update(Ticket ticket);
 
+	/**
+	 * Like {@link #update}, but the version rises even when nothing on the ticket itself differs: for an edit that changed
+	 * what the ticket does to the lectures, so that whoever read the earlier plan is told it is stale.
+	 */
+	Ticket revise(Ticket ticket);
+
 	/** Replaces the changes of a ticket that is not yet applied, for an edit; there are as many as before. */
 	void replaceChanges(UUID ticketId, List<NewTicket.Change> changes);
 
-	/** Records where the lecture was before this change was applied. */
-	void recordBefore(UUID changeId, LectureSlot before, UUID beforeFacultyId);
+	/** Records where the lecture was before this change was applied, and the ticket whose change it carried then, or null. */
+	void recordBefore(UUID changeId, LectureSlot before, UUID beforeFacultyId, UUID beforeTicketId);
+
+	/** For each lecture of this applied ticket that already carried another ticket's change: that ticket, by lecture. */
+	Map<UUID, UUID> markersBefore(UUID ticketId);
 
 	/** Records the lecture an applied extra-lecture ticket made. */
 	void recordCreated(UUID changeId, UUID occurrenceId);
@@ -88,8 +105,11 @@ public interface TicketStore {
 	 */
 	List<Ticket> inReviewAffectedBy(Set<UUID> lectureIds, Set<LocalDate> dates);
 
-	/** Whether a revert of this ticket has been raised and is not over: a draft, or under review. */
-	boolean hasOpenRevert(UUID ticketId);
+	/** The tickets under review that have a change of this kind. */
+	List<Ticket> inReviewWithOperation(ChangeOperation operation);
+
+	/** The reverts of this ticket whose life is not over: drafts, those under review, and rejected ones. */
+	List<Ticket> unfinishedReverts(UUID ticketId);
 
 	/** Tickets not yet applied whose lecture has started by this instant, oldest first, at most {@code limit}. */
 	List<Ticket> openExpiredBy(Instant instant, int limit);

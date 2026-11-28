@@ -20,7 +20,7 @@ const ALL = "all";
 
 type Open = { kind: "create" } | { kind: "rename" | "delete" | "link"; row: Row } | null;
 
-/** One campus list with its search, filter and the actions on its rows. The same table serves all eight lists. */
+/** One campus list with its search, filter and the actions on its rows. The same table serves all the lists. */
 export function ResourceTable({ resource }: { resource: Resource }) {
   const lookups = useLookups();
   const [q, setQ] = useState("");
@@ -72,7 +72,7 @@ export function ResourceTable({ resource }: { resource: Resource }) {
           </TableHeader>
           <TableBody>
             {rows.data.map((row) => {
-              const label = row.code ?? lookups.name("subjects", row.subjectId);
+              const label = row.code ?? row.name ?? lookups.name("subjects", row.subjectId);
               return (
                 <TableRow key={row.id} data-testid="setup-row">
                   {resource.columns.map((column) => (

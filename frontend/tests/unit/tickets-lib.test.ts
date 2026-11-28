@@ -11,6 +11,7 @@ import { cancelSchema, reviewSchema, slotSchema } from "@/features/tickets/schem
 import type { Lecture } from "@/features/timetable/api";
 import { ApiError } from "@/lib/api/problem";
 import { CONFLICT_LABEL } from "@/lib/labels";
+import { isWebLink } from "@/lib/links";
 
 import { change, ticket } from "./tickets-fixtures";
 
@@ -20,6 +21,24 @@ const lecture = (overrides: Record<string, unknown> = {}) =>
     id: "l-1", date: "2099-01-05", startTime: "09:00:00", endTime: "10:00:00", sessionType: "THEORY", batchId: null,
     facultyId: "f-1", cancelled: false, extra: false, subjectCode: "OOP", facultyName: "Dr Rao", ...overrides,
   }) as unknown as Lecture;
+
+describe("meeting links", () => {
+  it("are http or https addresses with a host, and nothing else", () => {
+    for (const link of ["https://meet.example/abc", "HTTP://meet.example", "https://meet.example:8443/a?b=c"]) {
+      expect(isWebLink(link), link).toBe(true);
+    }
+    for (const link of ["", "javascript:alert(1)", "data:text/html,x", "ftp://meet.example", "meet.example", "http:meet.example", "https://", "https:///abc", "https://meet example"]) {
+      expect(isWebLink(link), link).toBe(false);
+    }
+  });
+
+  it("are checked by the form only for an online lecture", () => {
+    expect(slotSchema.safeParse({ ...slot, mode: "ONLINE", meetingLink: "javascript:alert(1)" }).success).toBe(false);
+    expect(slotSchema.safeParse({ ...slot, mode: "ONLINE", meetingLink: " https://meet.example/a " }).success).toBe(true);
+    expect(slotSchema.safeParse({ ...slot, mode: "ONLINE", meetingLink: "  " }).success).toBe(true);
+    expect(slotSchema.safeParse({ ...slot, meetingLink: "left over" }).success).toBe(true);
+  });
+});
 
 describe("slot and request bodies", () => {
   it("sends hours as HH:00 and only the room or the link that applies", () => {
@@ -60,6 +79,7 @@ describe("problems", () => {
     expect(conflictsOf(blocked)).toEqual([{ type: "ROOM_OCCUPIED", message: "R101 is taken" }]);
     expect(conflictsOf(refused)).toEqual([]);
     expect(CONFLICT_LABEL.ROOM_OCCUPIED).toBe("Room is taken");
+    expect(CONFLICT_LABEL.ROOM_UNFIT).toBe("Room does not suit the lecture");
   });
 });
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CAPACITY_LABEL,
+  CLOSURE_KIND_LABEL,
   DAY_LABEL,
   MODE_LABEL,
   REVIEW_STATUS_LABEL,
@@ -30,6 +31,7 @@ describe("labels", () => {
     expect(SESSION_LABEL).toEqual({ THEORY: "Theory", LAB: "Lab", TUTORIAL: "Tutorial" });
     expect(MODE_LABEL.ONLINE).toBe("Online");
     expect(ROOM_TYPE_LABEL.TUTORIAL_ROOM).toBe("Tutorial room");
+    expect(CLOSURE_KIND_LABEL).toEqual({ HOLIDAY: "Holiday", EXAM_WEEK: "Exam week" });
   });
 
   it("indexes days from Monday = 1", () => {

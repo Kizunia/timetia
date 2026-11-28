@@ -42,6 +42,8 @@ export function ReviewDialog({
 }) {
   const review = useReviewTicket(ticket.id);
   const [failure, setFailure] = useState<string | null>(null);
+  // The version on screen when the person began to answer: if the plan is edited after that, the server refuses the answer.
+  const [seenVersion] = useState(ticket.version);
   const form = useForm<ReviewValues, unknown, ReviewValues>({
     resolver: zodResolver(reviewSchema),
     defaultValues: { decision: decisions[0] ?? "APPROVE", reason: "" },
@@ -54,6 +56,7 @@ export function ReviewDialog({
       const answered = await review.mutateAsync({
         decision: values.decision,
         reason: values.reason?.trim() ? values.reason.trim() : undefined,
+        version: seenVersion,
       });
       toast.success(outcome(values.decision, answered.status));
       onOpenChange(false);

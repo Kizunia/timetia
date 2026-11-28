@@ -159,6 +159,7 @@ public abstract class TimetableApiTest extends AdminApiTest {
 		this.jdbc.update("delete from faculty");
 		this.jdbc.update("delete from subject");
 		this.jdbc.update("delete from room");
+		this.jdbc.update("delete from calendar_closure");
 		this.jdbc.update("delete from academic_term");
 		this.jdbc.update("delete from batch");
 		this.jdbc.update("delete from division");

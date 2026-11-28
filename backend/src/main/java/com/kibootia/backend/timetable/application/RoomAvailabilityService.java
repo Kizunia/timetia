@@ -19,9 +19,11 @@ import com.kibootia.backend.platform.errors.ApiException;
 import com.kibootia.backend.platform.errors.ApiFieldError;
 import com.kibootia.backend.platform.errors.ProblemCodes;
 import com.kibootia.backend.reference.AcademicDirectory;
+import com.kibootia.backend.reference.ClosureKind;
 import com.kibootia.backend.reference.RoomOption;
 import com.kibootia.backend.timetable.domain.ClaimKey;
 import com.kibootia.backend.timetable.domain.ClaimKind;
+import com.kibootia.backend.timetable.domain.RoomFit;
 
 /**
  * Which rooms are free at a time, so a screen can offer a room instead of asking for a room id and waiting for a conflict. A
@@ -36,15 +38,10 @@ public class RoomAvailabilityService {
 
 	private static final LocalTime DAY_ENDS = LocalTime.of(20, 0);
 
-	private static final String CLASSROOM = "CLASSROOM";
-
-	private static final String TUTORIAL_ROOM = "TUTORIAL_ROOM";
-
-	private static final String LAB = "LAB";
-
 	/**
-	 * A room that is free. {@code fits} says whether its kind suits the session; a screen lists the ones that fit first and
-	 * may still offer the others, because the timetable does not refuse a lecture in a room of another kind.
+	 * A room that is free. {@code fits} says whether its kind suits the session ({@link RoomFit}). The rooms that fit come
+	 * first. The others are still listed, so a screen can show why they are no use: a ticket that puts a lecture in one is
+	 * refused with a {@code ROOM_UNFIT} conflict. The base weekly timetable is not held to the rule.
 	 */
 	public record FreeRoom(UUID id, String code, String name, String roomType, Integer capacity, boolean fits) {
 
@@ -63,10 +60,11 @@ public class RoomAvailabilityService {
 	}
 
 	/**
-	 * @param date a day other than Sunday
+	 * @param date a day other than Sunday, a holiday or a day of an exam week
 	 * @param start on the hour, from 08:00
 	 * @param end on the hour, after {@code start}, up to 20:00
-	 * @param sessionType what the room is for, to order the rooms that suit it first; null for no preference
+	 * @param sessionType what the room is for, to order the rooms that suit it first; null for no preference, and then
+	 *        every room fits
 	 * @param excludeLecture a lecture whose own claim on a room does not count, or null
 	 */
 	@Transactional(readOnly = true)
@@ -86,7 +84,7 @@ public class RoomAvailabilityService {
 		for (RoomOption room : rooms) {
 			if (isFree(room, date, hours, held, excludeLecture)) {
 				free.add(new FreeRoom(room.id(), room.code(), room.name(), room.roomType(), room.capacity(),
-						fits(room.roomType(), sessionType)));
+						RoomFit.fits(room.roomType(), sessionType)));
 			}
 		}
 		free.sort(Comparator.comparing((FreeRoom room) -> !room.fits()).thenComparing(FreeRoom::code));
@@ -104,22 +102,19 @@ public class RoomAvailabilityService {
 		return true;
 	}
 
-	/** A lab needs a lab, theory a classroom, and a tutorial a tutorial room or a classroom; no session type suits all. */
-	private static boolean fits(String roomType, SessionType sessionType) {
-		if (sessionType == null) {
-			return true;
-		}
-		return switch (sessionType) {
-			case LAB -> LAB.equals(roomType);
-			case THEORY -> CLASSROOM.equals(roomType);
-			case TUTORIAL -> TUTORIAL_ROOM.equals(roomType) || CLASSROOM.equals(roomType);
-		};
-	}
-
-	private static void validate(LocalDate date, LocalTime start, LocalTime end) {
+	private void validate(LocalDate date, LocalTime start, LocalTime end) {
 		List<ApiFieldError> errors = new ArrayList<>();
 		if (date.getDayOfWeek() == DayOfWeek.SUNDAY) {
 			errors.add(new ApiFieldError("date", "sunday", "There are no lectures on a Sunday."));
+		}
+		else {
+			this.directory.closures(date, date)
+				.stream()
+				.findFirst()
+				.ifPresent((closure) -> errors.add(new ApiFieldError("date", "closed_day",
+						"There are no lectures on " + date + ": "
+								+ ((closure.kind() == ClosureKind.HOLIDAY) ? "it is a holiday (" : "it is in an exam week (")
+								+ closure.name() + ").")));
 		}
 		if (!onTheHour(start) || !onTheHour(end) || !start.isBefore(end) || start.isBefore(DAY_STARTS)
 				|| end.isAfter(DAY_ENDS)) {

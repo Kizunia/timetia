@@ -162,6 +162,48 @@ class LectureCalendarIT extends TimetableApiTest {
 	}
 
 	@Test
+	@DisplayName("a room of the wrong kind is refused: theory in a lab, a lab in a classroom; the room's own kind is fine")
+	void aRoomOfTheWrongKindIsRefused() {
+		// Thursday is free for everyone, so the room's kind is the only thing in the way.
+		UUID oop = occurrence(this.theoryOop, "2026-07-06");
+		List<LectureChange> theoryInALab = List
+			.of(LectureChange.move(oop, view(oop).revision(), slot("2026-07-09", 9, 10, this.lab1)));
+		assertThat(check(theoryInALab)).singleElement().satisfies((conflict) -> {
+			assertThat(conflict.type()).isEqualTo(ConflictType.ROOM_UNFIT);
+			assertThat(conflict.occurrenceId()).isEqualTo(oop);
+			assertThat(conflict.message()).isEqualTo("LAB1 is a lab room; a theory lecture needs a classroom.");
+		});
+		assertThatThrownBy(() -> apply(theoryInALab, UUID.randomUUID())).isInstanceOf(ChangeConflictException.class);
+		assertThat(view(oop).changed()).as("nothing was moved").isFalse();
+
+		// The lab of A1 is in LAB1: moved to a classroom it no longer fits, and moved to LAB1 on another day it does.
+		UUID lab = occurrence(this.labA1, "2026-07-07");
+		assertThat(check(List.of(LectureChange.move(lab, view(lab).revision(), slot("2026-07-09", 9, 11, this.room101)))))
+			.extracting(LectureConflict::type)
+			.containsExactly(ConflictType.ROOM_UNFIT);
+		assertThat(check(List.of(LectureChange.move(lab, view(lab).revision(), slot("2026-07-09", 9, 11, this.lab1)))))
+			.isEmpty();
+
+		// The base timetable is not held to the rule (the lab of A2 runs in R102), but a change that keeps R102 is.
+		UUID labInAClassroom = occurrence(this.labA2, "2026-07-07");
+		assertThat(check(List.of(LectureChange.move(labInAClassroom, view(labInAClassroom).revision(),
+				slot("2026-07-09", 9, 11, this.room102)))))
+			.extracting(LectureConflict::type)
+			.containsExactly(ConflictType.ROOM_UNFIT);
+
+		// An extra lecture is checked the same way; an online lecture needs no room at all.
+		assertThat(check(List.of(LectureChange.create(UUID.fromString(this.labA1), slot("2026-07-09", 14, 16, this.room101)))))
+			.singleElement()
+			.satisfies((conflict) -> {
+				assertThat(conflict.type()).isEqualTo(ConflictType.ROOM_UNFIT);
+				assertThat(conflict.occurrenceId()).as("a lecture to be created has no id").isNull();
+			});
+		LectureSlot online = new LectureSlot(LocalDate.of(2026, 7, 9), LocalTime.of(9, 0), LocalTime.of(10, 0),
+				LectureMode.ONLINE, null, null);
+		assertThat(check(List.of(LectureChange.move(oop, view(oop).revision(), online)))).isEmpty();
+	}
+
+	@Test
 	@DisplayName("a lecture another ticket moved into a slot is reported as a clash of tickets, with that ticket")
 	void anotherTicketsLectureIsASameSlotClash() {
 		UUID oop = occurrence(this.theoryOop, "2026-07-06");

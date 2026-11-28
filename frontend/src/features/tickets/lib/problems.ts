@@ -13,6 +13,8 @@ const FIELD_MAP: Record<string, string> = {
   "target.mode": "mode",
   // "No change" and "required" are about the target as a whole; the date is where the person looks first.
   target: "date",
+  // The lecture is not a field of the form; a permanent change refused for a moved lecture says so by the date.
+  lectureId: "date",
 };
 
 /**

@@ -59,6 +59,26 @@ class TicketApiIT extends ReschedulingApiTest {
 	}
 
 	@Test
+	@DisplayName("a theory lecture moved into a lab is flagged as a room that does not suit it, and cannot be applied")
+	void aRoomOfTheWrongKindBlocksTheTicket() throws Exception {
+		String oop = lecture(this.theoryOop, "2026-07-06");
+
+		// Thursday 9-10 is free; LAB1 is a lab room, and OOP theory needs a classroom.
+		String ticket = read(post(user(RAO_USER), "/api/v1/tickets", move(oop, "2026-07-09", 9, 10, this.lab1))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.conflicted").value(true))
+			.andExpect(jsonPath("$.conflicts.length()").value(1))
+			.andExpect(jsonPath("$.conflicts[0].type").value("ROOM_UNFIT"))
+			.andExpect(jsonPath("$.conflicts[0].message").value("LAB1 is a lab room; a theory lecture needs a classroom.")),
+				"$.id");
+
+		post(user(RAO_USER), "/api/v1/tickets/" + ticket + "/apply", null).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("rescheduling.blocked_by_conflicts"))
+			.andExpect(jsonPath("$.errors[*].code", hasItem("room_unfit")));
+		get(admin(), "/api/v1/timetable/live/" + oop).andExpect(jsonPath("$.changed").value(false));
+	}
+
+	@Test
 	@DisplayName("a cancellation needs a reason and names no new slot")
 	void aCancellationNeedsAReason() throws Exception {
 		String oop = lecture(this.theoryOop, "2026-07-06");

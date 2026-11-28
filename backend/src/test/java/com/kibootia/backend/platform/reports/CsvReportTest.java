@@ -59,6 +59,21 @@ class CsvReportTest {
 	}
 
 	@Test
+	@DisplayName("a field that a spreadsheet would run as a formula is written as text, quoted too when it needs it")
+	void formulasAreNeutralised() throws Exception {
+		Path file = this.folder.resolve("report.csv");
+
+		try (CsvReport.Writer report = CsvReport.open(file, List.of("A", "B", "C", "D", "E"))) {
+			report.write(List.of("=1+1", "+1", "-2", "@SUM(A1)", "=HYPERLINK(\"x\",\"y\")"));
+			report.write(List.of("a=b", "2026-07-06", "", "x@y.test", "plain"));
+		}
+
+		assertThat(Files.readString(file))
+			.contains("'=1+1,'+1,'-2,'@SUM(A1),\"'=HYPERLINK(\"\"x\"\",\"\"y\"\")\"\r\n")
+			.endsWith("a=b,2026-07-06,,x@y.test,plain\r\n");
+	}
+
+	@Test
 	@DisplayName("a row with the wrong number of fields is refused")
 	void wrongNumberOfFields() throws Exception {
 		Path file = this.folder.resolve("report.csv");

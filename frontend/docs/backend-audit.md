@@ -54,7 +54,7 @@ Paged responses are `{items, page:{number,size,totalElements,totalPages}}`; `pag
   (MOVE, CANCEL, REASSIGN_FACULTY, CREATE_EXTRA, RESTORE), `before` and `target` slots, `substituteFacultyId`,
   `reason`. EXCHANGE has two changes; PERMANENT_CHANGE has one MOVE per remaining weekly lecture.
 - **Status**: DRAFT, IN_REVIEW, APPLIED, REJECTED, WITHDRAWN, EXPIRED, REVERTED. `conflicted` + `conflicts[]` (types:
-  FACULTY_BUSY, DIVISION_BUSY, BATCH_BUSY, ROOM_OCCUPIED, SAME_SLOT_TICKET, OUTSIDE_CALENDAR, OUTSIDE_SLOT_GRID,
+  FACULTY_BUSY, DIVISION_BUSY, BATCH_BUSY, ROOM_OCCUPIED, ROOM_UNFIT, SAME_SLOT_TICKET, OUTSIDE_CALENDAR, OUTSIDE_SLOT_GRID,
   OCCURRENCE_CHANGED) are recomputed on create/edit/review.
 - **Approval**: a Faculty applies their own reschedule/cancel/substitute/extra/exchange directly (`approvalPath SELF`).
   If reviewers were asked, the last answer applies it (`REVIEWED`). A permanent change needs an HOD approval; the author
@@ -137,9 +137,9 @@ reads roles without a scope type only), and a permission added to a role templat
 | Feature | Spec | Note |
 |---|---|---|
 | Ticket history timeline | `requirements/audit-log.md` | Events are recorded; the admin Audit page lists them. Permissions `rescheduling.ticket-audit.view*` exist but no endpoint. |
-| Holidays and exam weeks, configurable slot grid and calendar | `rules/conflict-rules.md` | Grid hardcoded 08-20; no holiday table. |
+| Holidays and exam weeks, configurable slot grid and calendar | `rules/conflict-rules.md` | Grid hardcoded 08-20. Holidays and exam weeks built in Phase 4 (`calendar_closure`, `/academic-closures`). |
 | Shared courses | `rules/shared-courses.md` | Decided in the spec, not implemented. |
-| Room fit as a *conflict* (ROOM_UNFIT) | `rules/rooms-and-location.md` | The Phase 2 suggestion only advises. |
+| Room fit by *seats* | `rules/rooms-and-location.md` | Room type is a blocking `ROOM_UNFIT` conflict since Phase 4; no class strength is held, so seats are not compared. |
 | Plain-information notes (projector, load, short notice) | `rules/faculty-load.md` | |
 | `occurrence.*` events for attendance | `overview/scope.md` | |
 | Re-check of tickets when a new timetable version is published | `integration/timetable-version-changes.md` | Publish is refused instead. |

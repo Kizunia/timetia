@@ -1,6 +1,7 @@
 package com.kibootia.backend.timetable.application;
 
 import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -25,6 +26,8 @@ import com.kibootia.backend.platform.authorization.NoAuthorization;
 import com.kibootia.backend.platform.errors.ApiException;
 import com.kibootia.backend.reference.AcademicDirectory;
 import com.kibootia.backend.reference.AssignmentDetails;
+import com.kibootia.backend.reference.ClosureDetails;
+import com.kibootia.backend.reference.ClosureKind;
 import com.kibootia.backend.reference.FacultyDetails;
 import com.kibootia.backend.reference.RoomDetails;
 import com.kibootia.backend.reference.TermDetails;
@@ -32,12 +35,14 @@ import com.kibootia.backend.timetable.ConflictType;
 import com.kibootia.backend.timetable.LectureCalendar;
 import com.kibootia.backend.timetable.LectureChange;
 import com.kibootia.backend.timetable.LectureConflict;
+import com.kibootia.backend.timetable.LectureMode;
 import com.kibootia.backend.timetable.LectureSlot;
 import com.kibootia.backend.timetable.LectureView;
 import com.kibootia.backend.timetable.ChangeConflictException;
 import com.kibootia.backend.timetable.domain.ClaimKey;
 import com.kibootia.backend.timetable.domain.ClaimKind;
 import com.kibootia.backend.timetable.domain.Claims;
+import com.kibootia.backend.timetable.domain.RoomFit;
 
 /**
  * Reads lectures as they are now and makes changes to them, for the rescheduling module. The rule it keeps: a teacher, a
@@ -101,6 +106,16 @@ class LectureCalendarService implements LectureCalendar {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
+	@NoAuthorization(CALLED_BY_AN_AUTHORIZED_MODULE)
+	public Optional<LocalDate> lastTermDay(UUID occurrenceId) {
+		return this.occurrences.find(occurrenceId)
+			.flatMap((occurrence) -> this.timetables.findVersion(occurrence.timetableVersionId()))
+			.flatMap((version) -> this.directory.term(version.termId()))
+			.map(TermDetails::endDate);
+	}
+
+	@Override
 	@NoAuthorization(CALLED_BY_AN_AUTHORIZED_MODULE)
 	public ZoneId zone() {
 		return this.properties.zone();
@@ -156,7 +171,8 @@ class LectureCalendarService implements LectureCalendar {
 				this.occurrences.reassign(occurrence.id(), change.facultyId(), ticketId);
 			}
 			else if (change.isRestore()) {
-				this.occurrences.restore(occurrence.id(), change.target(), change.facultyId(), ticketId);
+				this.occurrences.restore(occurrence.id(), change.target(), change.facultyId(), ticketId,
+						change.previousTicketId());
 			}
 			else {
 				this.occurrences.move(occurrence.id(), change.target(), ticketId);
@@ -204,6 +220,11 @@ class LectureCalendarService implements LectureCalendar {
 			.filter((change) -> change.isReassign() || change.isRestore())
 			.map(LectureChange::facultyId)
 			.collect(Collectors.toSet()));
+		List<ClosureDetails> closures = closuresAround(changes);
+		Map<UUID, RoomDetails> targetRooms = this.directory.rooms(changes.stream()
+			.filter(LectureCalendarService::needsARoomThatFits)
+			.map((change) -> change.target().roomId())
+			.collect(Collectors.toSet()));
 		List<LectureConflict> conflicts = new ArrayList<>(planning);
 		Map<LectureChange, Set<ClaimKey>> wanted = new LinkedHashMap<>();
 
@@ -227,7 +248,7 @@ class LectureCalendarService implements LectureCalendar {
 				conflicts.add(changed(change, "The faculty member who was to take the lecture no longer exists."));
 				continue;
 			}
-			List<LectureConflict> outside = change.isReassign() ? List.of() : calendarProblems(occurrence, change);
+			List<LectureConflict> outside = change.isReassign() ? List.of() : calendarProblems(occurrence, change, closures);
 			if (!outside.isEmpty()) {
 				conflicts.addAll(outside);
 				continue;
@@ -237,6 +258,7 @@ class LectureCalendarService implements LectureCalendar {
 				conflicts.add(changed(change, "The lecture's teaching assignment no longer exists."));
 				continue;
 			}
+			unfitRoom(change, occurrence, targetRooms).ifPresent(conflicts::add);
 			wanted.put(change, claimsOf(occurrence, assignment, change));
 		}
 		conflicts.addAll(clashes(wanted, current, moving));
@@ -380,14 +402,64 @@ class LectureCalendarService implements LectureCalendar {
 		};
 	}
 
-	/** The calendar: never a Sunday, never outside the term, and always on the hour between 08:00 and 20:00. */
-	private List<LectureConflict> calendarProblems(Occurrence occurrence, LectureChange change) {
+	/**
+	/**
+	 * Whether the change puts the lecture in a room it chose, which must then suit it ({@link RoomFit}): a move (a
+	 * reschedule, a permanent change, either side of an exchange) or a new lecture, in person. A substitute keeps the room,
+	 * and a revert puts the lecture back where it was, which the base timetable or an earlier change decided, so neither is
+	 * checked. The base weekly timetable itself is not checked either.
+	 */
+	private static boolean needsARoomThatFits(LectureChange change) {
+		return !change.isCancel() && !change.isReassign() && !change.isRestore() && change.target() != null
+				&& change.target().mode() == LectureMode.IN_PERSON && change.target().roomId() != null;
+	}
+
+	/** A room of the wrong kind for the lecture: a lab needs a lab, theory a classroom. A room that is gone is not judged. */
+	private static Optional<LectureConflict> unfitRoom(LectureChange change, Occurrence occurrence,
+			Map<UUID, RoomDetails> rooms) {
+		if (!needsARoomThatFits(change)) {
+			return Optional.empty();
+		}
+		RoomDetails room = rooms.get(change.target().roomId());
+		if (room == null || RoomFit.fits(room.roomType(), occurrence.sessionType())) {
+			return Optional.empty();
+		}
+		return Optional.of(new LectureConflict(ConflictType.ROOM_UNFIT, change.occurrenceId(),
+				RoomFit.whyNot(room.code(), room.roomType(), occurrence.sessionType()), null, null));
+	}
+
+	/**
+	 * The holidays and exam weeks that may concern the changes: those between the earliest and the latest date a lecture is
+	 * to be moved to, added on or restored to. One lookup for all the changes; none when no change has a date.
+	 */
+	private List<ClosureDetails> closuresAround(List<LectureChange> changes) {
+		List<LocalDate> dates = changes.stream()
+			.filter((change) -> change.target() != null && !change.isReassign())
+			.map((change) -> change.target().date())
+			.sorted()
+			.toList();
+		return dates.isEmpty() ? List.of() : this.directory.closures(dates.get(0), dates.get(dates.size() - 1));
+	}
+
+	/**
+	 * The calendar: never a Sunday, a holiday or an exam week, never outside the term, and always on the hour between 08:00
+	 * and 20:00.
+	 */
+	private List<LectureConflict> calendarProblems(Occurrence occurrence, LectureChange change,
+			List<ClosureDetails> closures) {
 		LectureSlot target = change.target();
 		List<LectureConflict> problems = new ArrayList<>();
 		if (target.date().getDayOfWeek() == DayOfWeek.SUNDAY) {
 			problems.add(new LectureConflict(ConflictType.OUTSIDE_CALENDAR, change.occurrenceId(),
 					target.date() + " is a Sunday.", null, null));
 		}
+		closures.stream()
+			.filter((closure) -> closure.covers(target.date()))
+			.findFirst()
+			.ifPresent((closure) -> problems.add(new LectureConflict(ConflictType.OUTSIDE_CALENDAR, change.occurrenceId(),
+					target.date() + ((closure.kind() == ClosureKind.HOLIDAY) ? " is a holiday (" : " is in an exam week (")
+							+ closure.name() + ").",
+					null, null)));
 		Optional<TermDetails> term = this.timetables.findVersion(occurrence.timetableVersionId())
 			.flatMap((version) -> this.directory.term(version.termId()));
 		if (term.isPresent()

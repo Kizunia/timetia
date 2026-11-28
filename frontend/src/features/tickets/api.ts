@@ -3,6 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { browserApi, unwrap } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/problem";
 import type { components } from "@/lib/api/schema.gen";
 
 type Schemas = components["schemas"];
@@ -12,6 +13,7 @@ export type TicketChange = Ticket["change"];
 export type Review = Ticket["reviews"][number];
 export type ReviewerCandidate = Schemas["ReviewerCandidateResponse"];
 export type FreeRoom = Schemas["FreeRoomResponse"];
+export type TicketHistoryEntry = Schemas["TicketHistoryEntryResponse"];
 
 export interface TicketListParams {
   page: number;
@@ -36,6 +38,19 @@ export function useTicket(id: string | undefined) {
   return useQuery({
     queryKey: ["ticket", id],
     queryFn: async () => unwrap(await browserApi().GET("/api/v1/tickets/{id}", { params: { path: { id: id! } } })),
+    enabled: Boolean(id),
+  });
+}
+
+/**
+ * What happened to the ticket, oldest first. Keyed under the ticket, so every ticket action refreshes it. Someone who may
+ * not read it is answered 404 (or 403), and the screen leaves it out.
+ */
+export function useTicketHistory(id: string | undefined) {
+  return useQuery({
+    queryKey: ["ticket", id, "history"],
+    queryFn: async () =>
+      unwrap(await browserApi().GET("/api/v1/tickets/{id}/history", { params: { path: { id: id! } } })),
     enabled: Boolean(id),
   });
 }
@@ -69,7 +84,10 @@ export function useFreeRooms(params: FreeRoomParams | null) {
   });
 }
 
-/** Everything a ticket action can change: lists, the ticket, the live timetable, free rooms, notifications, the audit log. */
+/**
+ * Everything a ticket action can change: lists, the ticket, the live timetable, free rooms, notifications, the audit log. An
+ * action on an existing ticket refreshes when it settles, because a refusal often means the page is out of date.
+ */
 function useRefreshTickets() {
   const client = useQueryClient();
   return () =>
@@ -95,6 +113,8 @@ export function useEditTicket(id: string) {
     mutationFn: async (body: Schemas["UpdateTicketRequest"]) =>
       unwrap(await browserApi().PUT("/api/v1/tickets/{id}", { params: { path: { id } }, body })),
     onSuccess: refresh,
+    // An edit made too late expires the ticket, so the page is out of date.
+    onError: (error) => (error instanceof ApiError && error.code === "rescheduling.ticket_expired" ? refresh() : undefined),
   });
 }
 
@@ -112,7 +132,7 @@ export function useSubmitTicket(id: string) {
   return useMutation({
     mutationFn: async (body: Schemas["SubmitTicketRequest"]) =>
       unwrap(await browserApi().POST("/api/v1/tickets/{id}/submit", { params: { path: { id } }, body })),
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }
 
@@ -121,7 +141,8 @@ export function useReviewTicket(id: string) {
   return useMutation({
     mutationFn: async (body: Schemas["ReviewRequest"]) =>
       unwrap(await browserApi().POST("/api/v1/tickets/{id}/review", { params: { path: { id } }, body })),
-    onSuccess: refresh,
+    // A refused answer (a stale or expired ticket) means the page is out of date, so it refreshes either way.
+    onSettled: refresh,
   });
 }
 
@@ -130,7 +151,7 @@ export function useEscalateTicket(id: string) {
   return useMutation({
     mutationFn: async (body: Schemas["EscalateRequest"]) =>
       unwrap(await browserApi().POST("/api/v1/tickets/{id}/escalate", { params: { path: { id } }, body })),
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }
 
@@ -138,7 +159,7 @@ export function useWithdrawTicket(id: string) {
   const refresh = useRefreshTickets();
   return useMutation({
     mutationFn: async () => unwrap(await browserApi().POST("/api/v1/tickets/{id}/withdraw", { params: { path: { id } } })),
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }
 
@@ -148,6 +169,6 @@ export function useRevertTicket(id: string) {
   return useMutation({
     mutationFn: async (body: Schemas["RevertRequest"]) =>
       unwrap(await browserApi().POST("/api/v1/tickets/{id}/revert", { params: { path: { id } }, body })),
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }

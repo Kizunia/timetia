@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useFormContext } from "react-hook-form";
 
 import { Input } from "@/components/ui/input";
@@ -15,10 +15,11 @@ import { MODE_LABEL, ROOM_TYPE_LABEL } from "@/lib/labels";
 
 type SessionType = components["schemas"]["LiveLectureResponse"]["sessionType"];
 
+/** Why a free room is no use for the lecture. The server refuses a ticket that puts a lecture in one (ROOM_UNFIT). */
 const NOT_FITTING: Record<SessionType, string> = {
   LAB: " (not a lab room)",
   THEORY: " (not a classroom)",
-  TUTORIAL: " (not a tutorial room)",
+  TUTORIAL: " (not a tutorial room or classroom)",
 };
 
 function roomLabel(room: FreeRoom, sessionType: SessionType | undefined) {
@@ -64,6 +65,19 @@ export function SlotFields({
     asking ? { date, startTime: toApiTime(startHour), endTime: toApiTime(endHour), sessionType, excludeLecture } : null,
   );
 
+  // Once the free rooms of the chosen time are in, a room that is not among them is dropped. A move keeps its length, so
+  // while the end hour still lags behind a new start the answer is for other hours and is not acted on.
+  const slot = `${date} ${startHour} ${endHour}`;
+  const settled = asking && rooms.isSuccess && !rooms.isFetching && (!lockedHours || endHour === startHour + lockedHours);
+  const taken = settled && Boolean(roomId) && !rooms.data.some((room) => room.id === roomId);
+  const [takenAt, setTakenAt] = useState<string | null>(null);
+  if (taken && takenAt !== slot) setTakenAt(slot);
+  useEffect(() => {
+    // An empty string, not undefined: the form would read undefined as the value it started with.
+    if (taken) setValue("roomId", "");
+  }, [taken, setValue]);
+  const starts = lockedHours ? HOURS.filter((hour) => hour + lockedHours <= 20) : HOURS;
+
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="grid gap-2">
@@ -105,7 +119,7 @@ export function SlotFields({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {HOURS.map((hour) => (
+                {starts.map((hour) => (
                   <SelectItem key={hour} value={String(hour)}>
                     {toApiTime(hour)}
                   </SelectItem>
@@ -159,12 +173,13 @@ export function SlotFields({
                   />
                 </SelectTrigger>
                 <SelectContent>
+                  {/* The rooms that suit the lecture come first; the others are shown, greyed out, so the list explains itself. */}
                   {(rooms.data ?? []).map((room) => (
-                    <SelectItem key={room.id} value={room.id}>
+                    <SelectItem key={room.id} value={room.id} disabled={!room.fits && sessionType !== undefined}>
                       {roomLabel(room, sessionType)}
                     </SelectItem>
                   ))}
-                  {/* A room chosen earlier stays selectable while the list is being fetched again. */}
+                  {/* A room chosen earlier stays selectable until the list for the new time is in. */}
                   {roomId && !(rooms.data ?? []).some((room) => room.id === roomId) && (
                     <SelectItem value={roomId}>Room chosen before</SelectItem>
                   )}
@@ -172,6 +187,11 @@ export function SlotFields({
               </Select>
             )}
           />
+          {takenAt === slot && !roomId && (
+            <p role="status" className="text-sm text-destructive">
+              The room chosen before is not free at this time. Choose another.
+            </p>
+          )}
           {rooms.isError && <p className="text-sm text-destructive">The free rooms could not be loaded.</p>}
           <FieldError id="slot-room-error" message={errors.roomId?.message} />
         </div>

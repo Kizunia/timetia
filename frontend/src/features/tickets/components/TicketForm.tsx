@@ -18,6 +18,7 @@ import type { TicketFormValues, TicketKind } from "@/features/tickets/lib/reques
 import {
   cancelSchema,
   exchangeSchema,
+  extraEditSchema,
   extraSchema,
   permanentSchema,
   rescheduleSchema,
@@ -85,6 +86,7 @@ export function TicketForm({
   context,
   defaults,
   descriptionOnly = false,
+  editing = false,
   submitLabel,
   onSubmit,
   onCancel,
@@ -94,11 +96,17 @@ export function TicketForm({
   defaults: TicketFormValues;
   /** An exchange being edited can change only its description. */
   descriptionOnly?: boolean;
+  /** The ticket exists already: an extra lecture keeps its subject, which an edit does not send. */
+  editing?: boolean;
   submitLabel: string;
   onSubmit: (values: TicketFormValues) => Promise<void>;
   onCancel: () => void;
 }) {
-  const schema = descriptionOnly ? exchangeSchema.pick({ description: true }) : SCHEMAS[kind];
+  const schema = descriptionOnly
+    ? exchangeSchema.pick({ description: true })
+    : editing && kind === "EXTRA"
+      ? extraEditSchema
+      : SCHEMAS[kind];
   const form = useForm<TicketFormValues>({ resolver: zodResolver(schema) as unknown as Resolver<TicketFormValues>, defaultValues: defaults });
   const [failure, setFailure] = useState<{ message: string; error: unknown } | null>(null);
   const { errors, isSubmitting } = form.formState;
@@ -134,7 +142,7 @@ export function TicketForm({
           </Alert>
         )}
 
-        {kind === "EXTRA" && !descriptionOnly && (
+        {kind === "EXTRA" && !editing && (
           <div className="grid gap-2">
             <Label htmlFor="ticket-assignment">Subject</Label>
             <Controller

@@ -58,6 +58,7 @@ export const CONFLICT_LABEL = {
   DIVISION_BUSY: "Division is busy",
   BATCH_BUSY: "Batch is busy",
   ROOM_OCCUPIED: "Room is taken",
+  ROOM_UNFIT: "Room does not suit the lecture",
   SAME_SLOT_TICKET: "Another ticket took this slot",
   OUTSIDE_CALENDAR: "Outside the calendar",
   OUTSIDE_SLOT_GRID: "Outside teaching hours",
@@ -80,6 +81,12 @@ export const ROOM_TYPE_LABEL = {
   TUTORIAL_ROOM: "Tutorial room",
   LAB: "Lab",
 } as const satisfies Record<Schemas["DirectoryRoomResponse"]["roomType"], string>;
+
+/** Why the campus holds no lectures on some days. */
+export const CLOSURE_KIND_LABEL = {
+  HOLIDAY: "Holiday",
+  EXAM_WEEK: "Exam week",
+} as const satisfies Record<Schemas["ClosureResponse"]["kind"], string>;
 
 /** The name of a weekday of the timetable; the index is `dayOfWeek`, 1 (Monday) to 6 (Saturday). */
 export const DAY_LABEL = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;

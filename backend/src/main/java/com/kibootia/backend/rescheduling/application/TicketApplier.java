@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
 
 import com.kibootia.backend.audit.AuditEntry;
 import com.kibootia.backend.audit.AuditLog;
+import com.kibootia.backend.platform.errors.ApiException;
 import com.kibootia.backend.rescheduling.application.Progress.Outcome;
 import com.kibootia.backend.rescheduling.TicketChanged;
 import com.kibootia.backend.rescheduling.domain.ApprovalPath;
@@ -24,6 +26,7 @@ import com.kibootia.backend.rescheduling.domain.TicketStatus;
 import com.kibootia.backend.rescheduling.domain.TicketType;
 import com.kibootia.backend.timetable.ChangeConflictException;
 import com.kibootia.backend.timetable.LectureCalendar;
+import com.kibootia.backend.timetable.LectureChange;
 import com.kibootia.backend.timetable.LectureConflict;
 import com.kibootia.backend.timetable.LectureView;
 
@@ -92,9 +95,15 @@ class TicketApplier {
 				this.calendar.lecture(change.sourceOccurrenceId()).ifPresent((lecture) -> before.put(change.id(), lecture));
 			}
 		}
+		List<LectureChange> planned = this.support.toLectureChanges(changes);
+		if (ticket.type() == TicketType.REVERT) {
+			// Each lecture goes back to carrying the change it carried before, so that one can be reverted in turn.
+			Map<UUID, UUID> earlier = this.tickets.markersBefore(ticket.revertsTicketId());
+			planned = planned.stream().map((change) -> change.puttingBack(earlier.get(change.occurrenceId()))).toList();
+		}
 		List<UUID> made;
 		try {
-			made = this.calendar.apply(this.support.toLectureChanges(changes), ticket.id());
+			made = this.calendar.apply(planned, ticket.id());
 		}
 		catch (ChangeConflictException ex) {
 			this.tickets.recordCheck(ticket.id(), CheckTrigger.APPLY, ex.conflicts());
@@ -109,7 +118,7 @@ class TicketApplier {
 			TicketChange change = changes.get(i);
 			LectureView lecture = before.get(change.id());
 			if (lecture != null) {
-				this.tickets.recordBefore(change.id(), lecture.slot(), lecture.facultyId());
+				this.tickets.recordBefore(change.id(), lecture.slot(), lecture.facultyId(), lecture.changedByTicketId());
 			}
 			if (change.operation() == ChangeOperation.CREATE_EXTRA) {
 				this.tickets.recordCreated(change.id(), made.get(i));
@@ -122,6 +131,11 @@ class TicketApplier {
 		}
 		if (ticket.type() == TicketType.REVERT) {
 			this.tickets.find(ticket.revertsTicketId()).ifPresent((original) -> {
+				// Several people may each have a revert of one ticket in hand; only the first applied counts.
+				if (original.status() != TicketStatus.APPLIED) {
+					throw ApiException.conflict(TicketRevertService.NOT_APPLIED,
+							"The ticket this one reverts has already been reverted.");
+				}
 				this.tickets.update(original.reverted(ticket.id()));
 				// Everyone who was told of the original change is told it was undone.
 				this.notices.publish(TicketChanged.Kind.REVERTED, original);
@@ -158,7 +172,7 @@ class TicketApplier {
 		}
 		before.forEach((lecture) -> dates.add(lecture.slot().date()));
 		Instant now = this.clock.instant();
-		for (Ticket other : this.tickets.inReviewAffectedBy(lectures, dates)) {
+		for (Ticket other : affectedUnderReview(lectures, dates)) {
 			if (other.id().equals(applied.id())) {
 				continue;
 			}
@@ -176,6 +190,27 @@ class TicketApplier {
 						"ticket", other.id()));
 			}
 		}
+	}
+
+	/**
+	 * The tickets under review about one of the lectures or wanting a slot on one of the dates. A substitute names no slot of
+	 * its own: it wants the faculty member at the time its lecture is held now, so it is matched by that lecture's date.
+	 */
+	private Collection<Ticket> affectedUnderReview(Set<UUID> lectures, Set<LocalDate> dates) {
+		Map<UUID, Ticket> affected = new LinkedHashMap<>();
+		this.tickets.inReviewAffectedBy(lectures, dates).forEach((ticket) -> affected.put(ticket.id(), ticket));
+		for (Ticket substitute : this.tickets.inReviewWithOperation(ChangeOperation.REASSIGN_FACULTY)) {
+			boolean heldOnOneOfTheDates = this.tickets.changesOf(substitute.id())
+				.stream()
+				.filter((change) -> change.operation() == ChangeOperation.REASSIGN_FACULTY)
+				.anyMatch((change) -> this.calendar.lecture(change.sourceOccurrenceId())
+					.map((lecture) -> dates.contains(lecture.slot().date()))
+					.orElse(false));
+			if (heldOnOneOfTheDates) {
+				affected.putIfAbsent(substitute.id(), substitute);
+			}
+		}
+		return affected.values();
 	}
 
 }

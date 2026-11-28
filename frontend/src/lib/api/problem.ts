@@ -52,6 +52,12 @@ const MESSAGES: Record<string, string> = {
   "platform.forbidden": "You are not allowed to do that.",
   "platform.not_found": "That could not be found.",
   "platform.validation_failed": "Some of the information is not valid.",
+  "platform.bad_request": "The request was not valid. Reload the page and try again.",
+  "platform.malformed_request": "The request could not be read. Reload the page and try again.",
+  "platform.invalid_sort": "The list cannot be sorted that way.",
+  "platform.method_not_allowed": "That action is not available here.",
+  "platform.not_acceptable": "The server cannot answer in the format that was asked for.",
+  "platform.unsupported_media_type": "The server does not accept that kind of content.",
   "platform.concurrent_modification": "Someone else changed this while you were editing. Reload it and try again.",
   "platform.duplicate": "That already exists.",
   "platform.rate_limited": "Too many requests. Wait a moment and try again.",
@@ -73,6 +79,7 @@ const MESSAGES: Record<string, string> = {
   "files.unsupported_type": "Upload a JPEG, PNG or WebP image.",
   "files.invalid_image": "That file could not be read as an image. Choose a different photo.",
   "files.disabled": "Photos are switched off in this installation.",
+  "audit.failed_event_not_found": "That failed event could not be found. It may have been retried or discarded already.",
   "access.role_not_found": "That role could not be found.",
   "access.role_name_in_use": "Another role already has this name.",
   "access.role_protected": "That role is built in and cannot be changed that way.",
@@ -94,7 +101,8 @@ const MESSAGES: Record<string, string> = {
   "timetable.reference_missing": "Something this timetable refers to (a term, an assignment or a room) no longer exists.",
   "timetable.clash": "This would book a teacher, a room or a group of students twice.",
   "timetable.slot_taken": "Someone else took that slot a moment ago. Check the timetable and try again.",
-  "timetable.changes_would_be_lost": "Lectures this version would replace have applied changes. Revert those tickets first.",
+  "timetable.changes_would_be_lost":
+    "Lectures this version would replace have applied changes or are extra lectures. Revert those tickets or cancel the extra lectures first.",
   // --- Timetia: tickets -----------------------------------------------------------------------------------------
   "rescheduling.ticket_not_found": "That ticket could not be found, or you may not see it.",
   "rescheduling.lecture_not_found": "That lecture could not be found, or you may not see it.",
@@ -132,10 +140,13 @@ const MESSAGES: Record<string, string> = {
   "reference.subject_not_found": "That subject could not be found.",
   "reference.room_not_found": "That room could not be found.",
   "reference.faculty_not_found": "That faculty member could not be found.",
+  "reference.account_already_linked": "That account is already linked to another faculty member. Unlink it there first.",
   "reference.term_not_found": "That term could not be found.",
+  "reference.closure_not_found": "That holiday or exam week could not be found.",
   "reference.teaching_assignment_not_found": "That teaching assignment could not be found.",
   "notes.not_found": "That note could not be found.", // module:notes
   "notes.duplicate_title": "You already have a note with this title.", // module:notes
+  "notes.attachment_not_found": "That attachment could not be found.", // module:notes
 };
 
 /** What the rules for giving a role in a place say when a request breaks one (the field error code, not the problem code). */

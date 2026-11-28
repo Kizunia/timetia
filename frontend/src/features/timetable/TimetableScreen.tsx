@@ -50,6 +50,12 @@ export function TimetableScreen({ renderActions }: { renderActions?: (lecture: L
     useTimetableUi.getState().setWeekStart(startOfWeek(linked.data.date));
     useTimetableUi.getState().select(linked.data.id);
   }, [linkedLecture, linked.data]);
+  // A linked lecture that cannot be loaded still opens the sheet, which says why.
+  useEffect(() => {
+    if (linkedLecture && linked.isError) useTimetableUi.getState().select(linkedLecture);
+  }, [linkedLecture, linked.isError]);
+  // The sheet does not come back by itself after leaving the screen, for instance for the ticket just raised from it.
+  useEffect(() => () => useTimetableUi.getState().select(null), []);
 
   const close = () => {
     select(null);
@@ -97,7 +103,7 @@ export function TimetableScreen({ renderActions }: { renderActions?: (lecture: L
         onChange={change}
       />
 
-      {week.isLoading ? (
+      {week.isLoading || week.isPlaceholderData ? (
         <div aria-busy="true" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {Array.from({ length: 6 }, (_, i) => (
             <Skeleton key={i} className="h-40" />

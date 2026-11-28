@@ -27,6 +27,7 @@ import com.kibootia.backend.platform.web.PageResponse;
 import com.kibootia.backend.rescheduling.application.Progress;
 import com.kibootia.backend.rescheduling.application.ReviewerCandidateService;
 import com.kibootia.backend.rescheduling.application.TicketDetail;
+import com.kibootia.backend.rescheduling.application.TicketHistoryService;
 import com.kibootia.backend.rescheduling.application.TicketNameService;
 import com.kibootia.backend.rescheduling.application.TicketNames;
 import com.kibootia.backend.rescheduling.application.TicketReviewService;
@@ -63,13 +64,16 @@ class TicketsController {
 
 	private final ReviewerCandidateService candidates;
 
+	private final TicketHistoryService history;
+
 	TicketsController(TicketService tickets, TicketReviewService reviews, TicketRevertService reverts,
-			TicketNameService names, ReviewerCandidateService candidates) {
+			TicketNameService names, ReviewerCandidateService candidates, TicketHistoryService history) {
 		this.tickets = tickets;
 		this.reviews = reviews;
 		this.reverts = reverts;
 		this.names = names;
 		this.candidates = candidates;
+		this.history = history;
 	}
 
 	@PostMapping
@@ -86,7 +90,8 @@ class TicketsController {
 
 	/**
 	 * The people the author may ask to review this ticket: the HODs of its department, the CR or BR of its class, and the
-	 * faculty it affects, each with the capacity to name when asking. Only the author may ask; the author is never listed.
+	 * faculty it affects, each with the capacity to name when asking. Only the author may ask. The author is listed only as the
+	 * HOD of a draft permanent change they may approve themselves.
 	 */
 	@GetMapping("/{id}/reviewer-candidates")
 	List<ReviewerCandidateResponse> reviewerCandidates(@PathVariable UUID id) {
@@ -97,12 +102,22 @@ class TicketsController {
 	}
 
 	/**
+	 * What happened to the ticket, oldest first: each event of its audit log, with who did it and when. The people on the
+	 * ticket and the roles whose place covers its lecture may read it, and the Super Admin may read any ticket's; anyone else is
+	 * told there is no such ticket. Entries older than the audit retention period (365 days by default) are gone.
+	 */
+	@GetMapping("/{id}/history")
+	List<TicketHistoryEntryResponse> history(@PathVariable UUID id) {
+		return this.history.history(id).stream().map(TicketMapper::toHistoryResponse).toList();
+	}
+
+	/**
 	 * Replaces the plan of a ticket that is not yet applied and checks it again. Editing a rejected ticket makes it a draft
 	 * again, one revision later; editing one under review clears the approvals if the destination changed.
 	 */
 	@PutMapping("/{id}")
 	TicketResponse edit(@PathVariable UUID id, @Valid @RequestBody UpdateTicketRequest request) {
-		return respond(this.tickets.edit(id, TicketMapper.toEdit(request)));
+		return answered(this.tickets.edit(id, TicketMapper.toEdit(request)));
 	}
 
 	/**
@@ -140,7 +155,7 @@ class TicketsController {
 	 */
 	@PostMapping("/{id}/review")
 	TicketResponse review(@PathVariable UUID id, @Valid @RequestBody ReviewRequest request) {
-		return answered(this.reviews.review(id, request.decision(), request.reason()));
+		return answered(this.reviews.review(id, request.decision(), request.reason(), request.version()));
 	}
 
 	/**
