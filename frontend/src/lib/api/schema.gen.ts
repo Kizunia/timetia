@@ -820,6 +820,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tickets/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ticketsHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tickets/{id}/revert": {
         parameters: {
             query?: never;
@@ -2133,6 +2149,37 @@ export interface components {
             updatedAt: string;
             /** Format: int64 */
             version: number;
+        };
+        TicketHistoryEntryResponse: {
+            /**
+             * @description SYSTEM when no user acted, ERASED when the user is gone.
+             * @enum {string}
+             */
+            actor: "SYSTEM" | "USER" | "ERASED";
+            /** @description Their current name; absent for the system and for a user who is gone. */
+            actorName?: string | null;
+            /**
+             * Format: uuid
+             * @description Who acted; absent for the system.
+             */
+            actorUserId?: string | null;
+            /** @description Details recorded with the event, such as from, to, decision, capacity, type or path. */
+            details: {
+                [key: string]: string;
+            };
+            /** @description What happened: created, edited, submitted, reviewed, rejected, escalated, applied, blocked, conflicted, conflict-cleared, withdrawn, expired or reverted. */
+            event: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** @description The reason the reviewer gave; reviews only. */
+            reason?: string | null;
+            /**
+             * Format: int32
+             * @description The revision a review answered; reviews only.
+             */
+            revisionNo?: number | null;
         };
         TicketResponse: {
             /** Format: uuid */
@@ -8021,6 +8068,73 @@ export interface operations {
             };
             /** @description The record changed meanwhile, or the request clashes with its state. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An unexpected failure; quote the `traceId`. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ticketsHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketHistoryEntryResponse"][];
+                };
+            };
+            /** @description The request is malformed or fails validation; see `errors`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller may not do this. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no such record, or the caller may not see it. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

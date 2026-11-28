@@ -27,6 +27,7 @@ import com.kibootia.backend.platform.web.PageResponse;
 import com.kibootia.backend.rescheduling.application.Progress;
 import com.kibootia.backend.rescheduling.application.ReviewerCandidateService;
 import com.kibootia.backend.rescheduling.application.TicketDetail;
+import com.kibootia.backend.rescheduling.application.TicketHistoryService;
 import com.kibootia.backend.rescheduling.application.TicketNameService;
 import com.kibootia.backend.rescheduling.application.TicketNames;
 import com.kibootia.backend.rescheduling.application.TicketReviewService;
@@ -63,13 +64,16 @@ class TicketsController {
 
 	private final ReviewerCandidateService candidates;
 
+	private final TicketHistoryService history;
+
 	TicketsController(TicketService tickets, TicketReviewService reviews, TicketRevertService reverts,
-			TicketNameService names, ReviewerCandidateService candidates) {
+			TicketNameService names, ReviewerCandidateService candidates, TicketHistoryService history) {
 		this.tickets = tickets;
 		this.reviews = reviews;
 		this.reverts = reverts;
 		this.names = names;
 		this.candidates = candidates;
+		this.history = history;
 	}
 
 	@PostMapping
@@ -94,6 +98,16 @@ class TicketsController {
 			.stream()
 			.map((candidate) -> new ReviewerCandidateResponse(candidate.userId(), candidate.name(), candidate.capacity()))
 			.toList();
+	}
+
+	/**
+	 * What happened to the ticket, oldest first: each event of its audit log, with who did it and when. The people on the
+	 * ticket and the roles whose place covers its lecture may read it, and the Super Admin may read any ticket's; anyone else is
+	 * told there is no such ticket. Entries older than the audit retention period (365 days by default) are gone.
+	 */
+	@GetMapping("/{id}/history")
+	List<TicketHistoryEntryResponse> history(@PathVariable UUID id) {
+		return this.history.history(id).stream().map(TicketMapper::toHistoryResponse).toList();
 	}
 
 	/**

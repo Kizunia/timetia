@@ -8,6 +8,7 @@ import com.kibootia.backend.rescheduling.application.ReviewerRequest;
 import com.kibootia.backend.rescheduling.application.Ticket;
 import com.kibootia.backend.rescheduling.application.TicketChange;
 import com.kibootia.backend.rescheduling.application.TicketDetail;
+import com.kibootia.backend.rescheduling.application.TicketHistoryEntry;
 import com.kibootia.backend.rescheduling.application.TicketNames;
 import com.kibootia.backend.rescheduling.application.TicketReview;
 import com.kibootia.backend.rescheduling.application.TicketService.Draft;
@@ -85,6 +86,11 @@ final class TicketMapper {
 	private static ReviewResponse toResponse(TicketReview review, TicketNames names) {
 		return new ReviewResponse(review.reviewerUserId(), names.userName(review.reviewerUserId()), review.capacity(),
 				review.status(), review.reason(), review.decidedAt(), review.revisionNo(), review.escalation());
+	}
+
+	static TicketHistoryEntryResponse toHistoryResponse(TicketHistoryEntry entry) {
+		return new TicketHistoryEntryResponse(entry.id(), entry.occurredAt(), entry.event(), entry.actor(), entry.actorUserId(),
+				entry.actorName(), entry.revisionNo(), entry.reason(), entry.details());
 	}
 
 	static ConflictResponse toResponse(LectureConflict conflict) {

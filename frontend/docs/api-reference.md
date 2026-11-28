@@ -138,6 +138,7 @@ ReviewResponse  { reviewerUserId, reviewerName?: string /* +P2 */, capacity: "HO
 | `POST /tickets/{id}/withdraw` | none | 200 (`WITHDRAWN`) | 409 `ticket_not_draft` |
 | `POST /tickets/{id}/revert` | `{ reason? }` (body optional) | **201 a new `REVERT` ticket** | 409 `ticket_not_applied`, `not_revertible`, `revert_exists`, `lecture_changed_since`, `lecture_started`, `original_slot_passed`; 403 |
 | `GET /tickets/{id}/reviewer-candidates` — **NEW (P2)** | | 200 `{ userId, name, capacity }[]`, unpaged | 404; 403 when not the author |
+| `GET /tickets/{id}/history` — **NEW (P4)** | | 200 `TicketHistoryEntryResponse[]`, oldest first, unpaged: `{ id, occurredAt, event: "created"\|"edited"\|"submitted"\|"reviewed"\|"rejected"\|"escalated"\|"applied"\|"blocked"\|"conflicted"\|"conflict-cleared"\|"withdrawn"\|"expired"\|"reverted", actor: "SYSTEM"\|"USER"\|"ERASED", actorUserId?, actorName?, revisionNo? /* reviews */, reason? /* reviews */, details: Record<string,string> /* from, to, decision, capacity, type, reviewers, path, ... */ }`. Read from the audit log; entries older than 365 days are gone. Allowed: people on the ticket (`ticket-audit.view`), roles covering its lecture (`ticket-audit.view-in-scope`), Super Admin (`audit.view-all`) | 404 `rescheduling.ticket_not_found` for anyone else; 403 `platform.email_not_verified` |
 
 ## 5. Issues (exist)
 

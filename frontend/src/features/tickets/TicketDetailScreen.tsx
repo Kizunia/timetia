@@ -18,6 +18,7 @@ import { ReviewList } from "@/features/tickets/components/ReviewList";
 import { RevertDialog } from "@/features/tickets/components/RevertDialog";
 import { StatusBadge } from "@/features/tickets/components/StatusBadge";
 import { SubmitDialog } from "@/features/tickets/components/SubmitDialog";
+import { TicketHistory } from "@/features/tickets/components/TicketHistory";
 import { availableActions } from "@/features/tickets/lib/actions";
 import { BLOCKED, conflictsOf } from "@/features/tickets/lib/problems";
 import { ApiError } from "@/lib/api/problem";
@@ -116,6 +117,7 @@ export function TicketDetailScreen({ id }: { id: string }) {
       )}
       <ConflictList conflicts={conflicts} />
       <ReviewList ticket={ticket} />
+      <TicketHistory ticketId={ticket.id} />
 
       {actionError !== null && !blocked && <ErrorAlert error={actionError} title="That did not work" />}
       <ActionBar
