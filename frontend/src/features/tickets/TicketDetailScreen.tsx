@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -7,7 +8,7 @@ import { toast } from "sonner";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/identity/permissions";
-import { useApplyTicket, useTicket, useWithdrawTicket } from "@/features/tickets/api";
+import { useApplyTicket, useTicket, useWithdrawTicket, type Ticket } from "@/features/tickets/api";
 import { ActionBar } from "@/features/tickets/components/ActionBar";
 import { ChangeSummary } from "@/features/tickets/components/ChangeSummary";
 import { ConflictList } from "@/features/tickets/components/ConflictList";
@@ -32,17 +33,25 @@ export function TicketDetailScreen({ id }: { id: string }) {
   const apply = useApplyTicket(id);
   const withdraw = useWithdrawTicket(id);
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [actionError, setActionError] = useState<unknown>(null);
+  const client = useQueryClient();
+  // A refused action is kept with the version of the ticket it left behind, so that any later change drops it.
+  const [failure, setFailure] = useState<{ error: unknown; version?: number } | null>(null);
 
   const ticket = query.data;
+  const actionError = failure && failure.version === ticket?.version ? failure.error : null;
+
+  const openDialog = (next: Dialog) => {
+    setFailure(null);
+    setDialog(next);
+  };
 
   const run = async (action: () => Promise<unknown>, done: string) => {
-    setActionError(null);
+    setFailure(null);
     try {
       await action();
       toast.success(done);
     } catch (error) {
-      setActionError(error);
+      setFailure({ error, version: client.getQueryData<Ticket>(["ticket", id])?.version });
     }
   };
 
@@ -83,7 +92,7 @@ export function TicketDetailScreen({ id }: { id: string }) {
     .join(" · ");
 
   return (
-    <section aria-labelledby="ticket-heading" className="grid gap-6">
+    <section aria-labelledby="ticket-heading" className="grid grid-cols-1 gap-6">
       <BackLink />
       <div className="flex flex-wrap items-center gap-3">
         <h1 id="ticket-heading" className="text-2xl font-semibold tracking-tight">
@@ -123,20 +132,26 @@ export function TicketDetailScreen({ id }: { id: string }) {
         me={me}
         busy={apply.isPending || withdraw.isPending}
         handlers={{
-          onEdit: () => setDialog("edit"),
+          onEdit: () => openDialog("edit"),
           onApply: () => void run(() => apply.mutateAsync(), "Ticket applied"),
-          onSubmit: () => setDialog("submit"),
+          onSubmit: () => openDialog("submit"),
           onWithdraw: () => void run(() => withdraw.mutateAsync(), "Ticket withdrawn"),
-          onReview: () => setDialog("review"),
-          onEscalate: () => setDialog("escalate"),
-          onRevert: () => setDialog("revert"),
+          onReview: () => openDialog("review"),
+          onEscalate: () => openDialog("escalate"),
+          onRevert: () => openDialog("revert"),
         }}
       />
 
       {dialog === "edit" && <EditTicketDialog ticket={ticket} open onOpenChange={(open) => !open && setDialog(null)} />}
       {dialog === "submit" && <SubmitDialog ticket={ticket} open onOpenChange={(open) => !open && setDialog(null)} />}
-      {dialog === "review" && actions.review && (
-        <ReviewDialog ticket={ticket} decisions={actions.review.decisions} open onOpenChange={(open) => !open && setDialog(null)} />
+      {/* Stays open when a refused answer has refreshed the ticket, so that the reason can be read. */}
+      {dialog === "review" && (
+        <ReviewDialog
+          ticket={ticket}
+          decisions={actions.review?.decisions ?? ["APPROVE", "REJECT"]}
+          open
+          onOpenChange={(open) => !open && setDialog(null)}
+        />
       )}
       {dialog === "escalate" && <EscalateDialog ticket={ticket} open onOpenChange={(open) => !open && setDialog(null)} />}
       {dialog === "revert" && <RevertDialog ticket={ticket} open onOpenChange={(open) => !open && setDialog(null)} />}

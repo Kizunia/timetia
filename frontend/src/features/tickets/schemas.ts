@@ -59,6 +59,9 @@ export const extraSchema = z
   .object({ assignmentId: z.string().min(1, "Choose a subject"), ...slotShape, description: text(1000) })
   .superRefine(slotChecks);
 
+/** An extra lecture being edited keeps its subject, so only its slot and note are checked. */
+export const extraEditSchema = z.object({ ...slotShape, description: text(1000) }).superRefine(slotChecks);
+
 export const reviewSchema = z
   .object({
     decision: z.enum(["APPROVE", "REJECT", "ACKNOWLEDGE"]),

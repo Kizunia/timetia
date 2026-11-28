@@ -3,12 +3,13 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { EditTicketDialog } from "@/features/tickets/components/EditTicketDialog";
 import { ReviewDialog } from "@/features/tickets/components/ReviewDialog";
 import { SubmitDialog } from "@/features/tickets/components/SubmitDialog";
 import { TicketDetailScreen } from "@/features/tickets/TicketDetailScreen";
 import { TicketsScreen } from "@/features/tickets/TicketsScreen";
 
-import { HOD, OTHER, pageOf, review, ticket } from "./tickets-fixtures";
+import { change, HOD, OTHER, pageOf, review, ticket } from "./tickets-fixtures";
 import { json, meWith, problem, renderScreen, stubApi, type Call } from "./ui";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -55,7 +56,11 @@ describe("the ticket list", () => {
 
 describe("one ticket", () => {
   const detail = (body: unknown, apply?: () => Response) =>
-    stubApi((call) => (call.method === "POST" && apply ? apply() : json(body)));
+    stubApi((call) => {
+      if (call.method === "POST" && apply) return apply();
+      // The edit dialog also reads campus lists and free rooms.
+      return json(call.path.startsWith("/api/v1/tickets") ? body : []);
+    });
 
   it("offers the author of a draft Apply, Send for review, Edit and Withdraw", async () => {
     detail(ticket());
@@ -102,6 +107,70 @@ describe("one ticket", () => {
 
     expect(await screen.findByText(/R102 is taken on Thursday at 09:00/)).toBeInTheDocument();
     expect(screen.getByText("Room is taken")).toBeInTheDocument();
+  });
+
+  const blockedByRoom = () =>
+    problem(409, "rescheduling.blocked_by_conflicts", {
+      errors: [{ field: "target", code: "room_occupied", message: "R102 is taken on Thursday at 09:00" }],
+    });
+
+  it("forgets what a refusal said once the person goes on to edit", async () => {
+    detail(ticket(), blockedByRoom);
+    renderScreen(<TicketDetailScreen id="t-1" />, meWith([]));
+    await userEvent.click(await screen.findByRole("button", { name: "Apply" }));
+    await screen.findByText(/R102 is taken/);
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByText(/R102 is taken/)).not.toBeInTheDocument();
+  });
+
+  it("forgets what a refusal said once the ticket changes", async () => {
+    detail(ticket(), blockedByRoom);
+    const { client } = renderScreen(<TicketDetailScreen id="t-1" />, meWith([]));
+    await userEvent.click(await screen.findByRole("button", { name: "Apply" }));
+    await screen.findByText(/R102 is taken/);
+
+    client.setQueryData(["ticket", "t-1"], ticket({ version: 1 }));
+
+    await waitFor(() => expect(screen.queryByText(/R102 is taken/)).not.toBeInTheDocument());
+  });
+
+  it("keeps Apply open on a draft with a conflict, since only applying checks it again", async () => {
+    detail(ticket({ conflicted: true }));
+    renderScreen(<TicketDetailScreen id="t-1" />, meWith([]));
+
+    expect(await screen.findByRole("button", { name: "Apply" })).toBeEnabled();
+    expect(screen.getByText(/Apply checks again/)).toBeInTheDocument();
+  });
+
+  it("blocks Apply under review while a conflict stands, and says why", async () => {
+    detail(ticket({ status: "IN_REVIEW", conflicted: true, reviews: [review({ status: "APPROVED" })] }));
+    renderScreen(<TicketDetailScreen id="t-1" />, meWith([]));
+
+    expect(await screen.findByRole("button", { name: "Apply" })).toBeDisabled();
+    expect(screen.getByText("Resolve the conflicts first.")).toBeInTheDocument();
+  });
+
+  it("reads the ticket again when an answer is refused, and still says why", async () => {
+    const me = meWith([]);
+    let answered = false;
+    stubApi((call) => {
+      if (call.method === "POST") {
+        answered = true;
+        return problem(409, "rescheduling.review_already_decided");
+      }
+      const reviews = [review({ reviewerUserId: me.id, status: answered ? "APPROVED" : "PENDING" })];
+      return json(ticket({ authorUserId: OTHER, status: "IN_REVIEW", reviews, version: answered ? 1 : 0 }));
+    });
+    renderScreen(<TicketDetailScreen id="t-1" />, me);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Review" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
+
+    expect(await screen.findByText("You have already answered this review.")).toBeInTheDocument();
+    expect(await screen.findByText("Approved")).toBeInTheDocument();
   });
 
   it("says a ticket that may not be seen could not be found", async () => {
@@ -164,5 +233,28 @@ describe("reviewing", () => {
     renderScreen(<ReviewDialog ticket={ticket()} decisions={["APPROVE", "REJECT"]} open onOpenChange={() => {}} />);
 
     expect(screen.queryByRole("radio", { name: /Acknowledge/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("editing an extra lecture", () => {
+  it("asks for no subject and saves the slot", async () => {
+    const extra = change({ operation: "CREATE_EXTRA", lectureId: null, assignmentId: "a-1", lecture: null });
+    const stub = stubApi((call) => {
+      if (call.method === "PUT") return json(ticket({ type: "EXTRA" }));
+      if (call.path === "/api/v1/timetable/free-rooms") return json([{ id: "r-2", code: "R102", roomType: "CLASSROOM", capacity: 60, fits: true }]);
+      if (call.path === "/api/v1/directory/me") return json({ faculty: [], assignments: [] });
+      return json([]);
+    });
+    renderScreen(<EditTicketDialog ticket={ticket({ type: "EXTRA", change: extra, changes: [extra] })} open onOpenChange={() => {}} />);
+
+    expect(screen.queryByRole("combobox", { name: "Subject" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(stub.calls.find((call) => call.method === "PUT")?.body).toEqual({
+        version: 0,
+        target: { date: "2026-07-09", startTime: "09:00", endTime: "10:00", mode: "IN_PERSON", roomId: "r-2" },
+      }),
+    );
   });
 });

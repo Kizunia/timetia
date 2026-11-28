@@ -64,6 +64,9 @@ describe("placesOf", () => {
       batchIds: ["b-1"],
       departmentIds: ["p-1"],
       roles: ["CR", "Student", "HOD", "Faculty"],
+      representedDivisionIds: ["d-1"],
+      // A student's batch is not one they represent.
+      representedBatchIds: [],
     });
     expect(placesOf(undefined).roles).toEqual([]);
   });

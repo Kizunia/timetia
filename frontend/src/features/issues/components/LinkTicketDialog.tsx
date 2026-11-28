@@ -2,6 +2,7 @@
 
 import { toast } from "sonner";
 
+import { usePermissions } from "@/features/identity/permissions";
 import { useLinkTicket, type Issue } from "@/features/issues/api";
 import { PickDialog } from "@/features/issues/components/PickDialog";
 import { useTickets, type Ticket } from "@/features/tickets/api";
@@ -12,9 +13,13 @@ function describe(ticket: Ticket): string {
   return `${TICKET_TYPE_LABEL[ticket.type]} · ${TICKET_STATUS_LABEL[ticket.status]} · ${raised} · ${ticket.id.slice(-6)}`;
 }
 
-/** Links one of the person's own tickets as the answer to the issue. */
+/**
+ * Links a ticket as the answer to the issue: one of the person's own when they can raise tickets, otherwise (a class or batch
+ * representative) any ticket they may see.
+ */
 export function LinkTicketDialog({ issue, onClose }: { issue: Issue; onClose: () => void }) {
-  const tickets = useTickets({ page: 0, size: 100, mine: true, sort: "createdAt,desc" });
+  const author = usePermissions().has("rescheduling.tickets.create");
+  const tickets = useTickets({ page: 0, size: 100, ...(author ? { mine: true } : {}), sort: "createdAt,desc" });
   const link = useLinkTicket(issue.id);
   const options = (tickets.data?.items ?? [])
     .filter((ticket) => !issue.linkedTicketIds.includes(ticket.id))
@@ -23,9 +28,21 @@ export function LinkTicketDialog({ issue, onClose }: { issue: Issue; onClose: ()
   return (
     <PickDialog
       title="Link a ticket"
-      description="The ticket that answers this issue. Raise it first, from a lecture on the timetable."
+      description={
+        author
+          ? "The ticket that answers this issue. Raise it first, from a lecture on the timetable."
+          : "The ticket that answers this issue."
+      }
       label="Ticket"
-      empty={tickets.isPending ? "Loading your tickets…" : "You have no ticket to link yet."}
+      empty={
+        tickets.isPending
+          ? "Loading tickets…"
+          : tickets.isError
+            ? "The tickets could not be loaded."
+            : author
+              ? "You have no ticket to link yet."
+              : "There is no ticket to link yet."
+      }
       options={options}
       confirm="Link"
       pending={link.isPending}

@@ -51,7 +51,15 @@ export function LinkAccountDialog({ faculty, onClose }: { faculty: Row; onClose:
         </DialogHeader>
         <div className="grid gap-2">
           <Label htmlFor="account-search">Search accounts</Label>
-          <Input id="account-search" value={text} onChange={(event) => setText(event.target.value)} />
+          <Input
+            id="account-search"
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              // The account chosen may not be among the new results, so it is chosen again.
+              setUserId("");
+            }}
+          />
         </div>
         <FieldSelect id="account" label="Account" value={userId} options={options} onChange={setUserId} />
         {accounts.isError && <ErrorAlert error={accounts.error} title="The accounts could not be loaded" />}
