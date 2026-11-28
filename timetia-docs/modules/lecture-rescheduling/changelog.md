@@ -79,3 +79,7 @@ History of business-logic decisions, in the order they were taken with the owner
 - A Super Admin builds the campus and publishes timetables under Administration, and links a faculty member to an account (`PUT /api/v1/faculties/{id}/account`).
 - The demo accounts are those of `pnpm seed`; the three extra Keycloak users planned for this phase were not added.
 - Shared courses are marked deferred.
+
+## 2026-11-26 Phase 4
+
+- An author may edit, send, escalate or apply a ticket only while they could still raise it; a meeting link must be an http or https address; only a head of the department may be asked as the HOD; reviews can name the version they answer; and ticket review, expiry and permanent-change edge cases were fixed ([ticket lifecycle](rules/ticket-lifecycle.md)). CSV reports no longer let a cell run as a spreadsheet formula.

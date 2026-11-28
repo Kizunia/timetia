@@ -1,5 +1,6 @@
 package com.kibootia.backend.timetable;
 
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +24,11 @@ public interface LectureCalendar {
 	 * for a lecture no entry produced (an extra lecture), or one that does not exist.
 	 */
 	List<LectureView> series(UUID occurrenceId);
+
+	/**
+	 * The last day of the term of the timetable the lecture belongs to, or empty when the lecture or the term is not known.
+	 */
+	Optional<LocalDate> lastTermDay(UUID occurrenceId);
 
 	/** The time zone of the campus, in which hours are read and a lecture is said to have started. */
 	ZoneId zone();

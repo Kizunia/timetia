@@ -1,6 +1,7 @@
 package com.kibootia.backend.timetable.application;
 
 import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -98,6 +99,16 @@ class LectureCalendarService implements LectureCalendar {
 			.map((occurrence) -> this.views
 				.viewsOf(this.occurrences.findOfEntryFrom(occurrence.entryId(), occurrence.baseSlot().date())))
 			.orElse(List.of());
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	@NoAuthorization(CALLED_BY_AN_AUTHORIZED_MODULE)
+	public Optional<LocalDate> lastTermDay(UUID occurrenceId) {
+		return this.occurrences.find(occurrenceId)
+			.flatMap((occurrence) -> this.timetables.findVersion(occurrence.timetableVersionId()))
+			.flatMap((version) -> this.directory.term(version.termId()))
+			.map(TermDetails::endDate);
 	}
 
 	@Override

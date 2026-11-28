@@ -99,6 +99,12 @@ class JdbcTicketStore extends JdbcSupport implements TicketStore {
 			WHERE tenant_id = ? AND id = ? AND version = ?
 			""";
 
+	private static final String LOCK_TICKET = """
+			SELECT id FROM timetable_change_ticket
+			WHERE tenant_id = ? AND id = ?
+			FOR UPDATE
+			""";
+
 	// The tickets a caller may see, narrowed by their filters. %s is the extra conditions.
 	private static final String SEARCH_TICKETS = "SELECT " + TICKET_COLUMNS + """
 			FROM timetable_change_ticket t
@@ -314,7 +320,21 @@ class JdbcTicketStore extends JdbcSupport implements TicketStore {
 	}
 
 	@Override
+	public void lock(UUID id) {
+		queryList(LOCK_TICKET, (row) -> uuid(row, "id"), tenant(), id);
+	}
+
+	@Override
 	public Ticket update(Ticket ticket) {
+		return save(ticket, false);
+	}
+
+	@Override
+	public Ticket revise(Ticket ticket) {
+		return save(ticket, true);
+	}
+
+	private Ticket save(Ticket ticket, boolean evenWhenUnchanged) {
 		Ticket current = find(ticket.id()).orElseThrow();
 		if (current.version() != ticket.version()) {
 			throw new ObjectOptimisticLockingFailureException("Ticket", ticket.id());
@@ -326,7 +346,7 @@ class JdbcTicketStore extends JdbcSupport implements TicketStore {
 				&& Objects.equals(current.conflictedSince(), ticket.conflictedSince())
 				&& Objects.equals(current.closedAt(), ticket.closedAt())
 				&& Objects.equals(current.revertedByTicketId(), ticket.revertedByTicketId());
-		if (unchanged) {
+		if (unchanged && !evenWhenUnchanged) {
 			return current;
 		}
 		Instant now = now();

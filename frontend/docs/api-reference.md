@@ -133,7 +133,7 @@ ReviewResponse  { reviewerUserId, reviewerName?: string /* +P2 */, capacity: "HO
 | `PUT /tickets/{id}` | `UpdateTicketRequest { description?, target?, reason?, substituteFacultyId?, reviewers?: {userId,capacity}[], version }` | 200 | 409 `ticket_not_editable`, `stale_ticket`; 400 |
 | `POST /tickets/{id}/apply` | none | 200 (`APPLIED`) | 409 `blocked_by_conflicts` (+`errors`), `ticket_expired`, `reviews_pending`, `needs_hod_approval`, `ticket_not_draft`, `timetable.slot_taken`; 403 |
 | `POST /tickets/{id}/submit` | `{ reviewers: {userId, capacity}[] }` | 200 (`IN_REVIEW`) | 400 `reviewers` errors; 409 `ticket_not_draft`, `ticket_expired`, `lecture_started` |
-| `POST /tickets/{id}/review` | `{ decision: "APPROVE"|"REJECT"|"ACKNOWLEDGE", reason? }` | 200 (may now be `APPLIED` or `REJECTED`, or still `IN_REVIEW`) | 400 `reason`/`decision`; 403 not asked; 409 `ticket_not_in_review`, `review_already_decided`, `ticket_expired` |
+| `POST /tickets/{id}/review` | `{ decision: "APPROVE"|"REJECT"|"ACKNOWLEDGE", reason?, version? }` | 200 (may now be `APPLIED` or `REJECTED`, or still `IN_REVIEW`) | 400 `reason`/`decision`; 403 not asked; 409 `ticket_not_in_review`, `review_already_decided`, `ticket_expired`, `stale_ticket` |
 | `POST /tickets/{id}/escalate` | `{ hodUserId }` | 200 (`IN_REVIEW`) | 409 `ticket_not_rejected`; 400 `reviewers` errors |
 | `POST /tickets/{id}/withdraw` | none | 200 (`WITHDRAWN`) | 409 `ticket_not_draft` |
 | `POST /tickets/{id}/revert` | `{ reason? }` (body optional) | **201 a new `REVERT` ticket** | 409 `ticket_not_applied`, `not_revertible`, `revert_exists`, `lecture_changed_since`, `lecture_started`, `original_slot_passed`; 403 |

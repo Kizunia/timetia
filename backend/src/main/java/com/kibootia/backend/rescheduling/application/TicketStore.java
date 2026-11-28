@@ -28,6 +28,13 @@ public interface TicketStore {
 
 	Optional<Ticket> find(UUID id);
 
+	/**
+	 * Holds the ticket until the transaction ends, so that others who lock it wait. It must be the first thing the
+	 * transaction reads, for what is read after it to include what the holder before committed. Does nothing for a ticket
+	 * that does not exist.
+	 */
+	void lock(UUID id);
+
 	/** The changes a ticket makes, in order. */
 	List<TicketChange> changesOf(UUID ticketId);
 
@@ -39,6 +46,12 @@ public interface TicketStore {
 	 * failure, so two people acting on one ticket cannot both succeed.
 	 */
 	Ticket update(Ticket ticket);
+
+	/**
+	 * Like {@link #update}, but the version rises even when nothing on the ticket itself differs: for an edit that changed
+	 * what the ticket does to the lectures, so that whoever read the earlier plan is told it is stale.
+	 */
+	Ticket revise(Ticket ticket);
 
 	/** Replaces the changes of a ticket that is not yet applied, for an edit; there are as many as before. */
 	void replaceChanges(UUID ticketId, List<NewTicket.Change> changes);

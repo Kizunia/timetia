@@ -2,12 +2,14 @@ package com.kibootia.backend.rescheduling.application;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -29,6 +31,7 @@ import com.kibootia.backend.platform.errors.ProblemCodes;
 import com.kibootia.backend.platform.tenancy.TenantContext;
 import com.kibootia.backend.reference.AcademicDirectory;
 import com.kibootia.backend.reference.AssignmentDetails;
+import com.kibootia.backend.rescheduling.application.Progress.Outcome;
 import com.kibootia.backend.rescheduling.application.TicketQuery.Visibility;
 import com.kibootia.backend.rescheduling.TicketChanged;
 import com.kibootia.backend.rescheduling.domain.ApprovalPath;
@@ -44,6 +47,7 @@ import com.kibootia.backend.timetable.LectureConflict;
 import com.kibootia.backend.timetable.LectureMode;
 import com.kibootia.backend.timetable.LectureSlot;
 import com.kibootia.backend.timetable.LectureView;
+import com.kibootia.backend.timetable.MeetingLinks;
 
 /**
  * The use cases of tickets that reschedule, cancel or find a substitute for one lecture: raising and editing them, applying them, withdrawing them,
@@ -60,6 +64,8 @@ import com.kibootia.backend.timetable.LectureView;
  * faculty member who teaches the lecture, which an HOD does not hold, and a cancellation is applied directly by whoever may
  * cancel the lecture. A ticket under review is applied when every reviewer has answered and none rejected it;</li>
  * <li>editing and withdrawing it: its author ({@code edit-own});</li>
+ * <li>editing, sending, escalating or applying it also needs that the author could still raise it for the lecture as it is
+ * now, so a teacher who has been replaced, or a former HOD, can only withdraw it;</li>
  * <li>seeing it: the people on it, including the people asked to review it, and the roles whose place covers the lecture.</li>
  * </ul>
  * A ticket the caller may not see is answered as not found.
@@ -256,7 +262,9 @@ public class TicketService {
 	 * A permanent change: a lecture of the weekly timetable moves every week from its date onward. It is made as one move
 	 * for each lecture the weekly entry still has from then on, so it applies all together or not at all, and the one raised
 	 * on is shifted by the same number of days as the first. A lecture that is cancelled, already changed by another ticket
-	 * or already started is left as it is. It can never be applied by its author alone; an HOD must approve it.
+	 * or already started is left as it is, and so is one that would be moved past the end of the term. It is raised on a
+	 * lecture still on its weekly date, since the shift is measured from there. It can never be applied by its author alone;
+	 * an HOD must approve it.
 	 */
 	private TicketDetail createPermanent(Draft draft, UUID me) {
 		List<ApiFieldError> errors = new ArrayList<>();
@@ -283,10 +291,15 @@ public class TicketService {
 		if (series.isEmpty()) {
 			throw ApiException.conflict(NOT_WEEKLY, "Only a lecture of the weekly timetable can be changed permanently.");
 		}
+		if (!lecture.slot().date().equals(lecture.baseSlot().date())) {
+			throw invalid(List.of(new ApiFieldError("lectureId", "moved_lecture",
+					"This lecture has been moved to another date. Raise the permanent change on one still on its weekly date.")));
+		}
 		// The lecture raised on is checked as any move is; the rest of the series follow it by the same number of days.
 		NewTicket.Change first = validated(TicketType.RESCHEDULE, lecture, draft.target(), draft.reason(), null);
 		LectureSlot to = draft.target();
 		long shift = ChronoUnit.DAYS.between(lecture.slot().date(), to.date());
+		Optional<LocalDate> lastDay = this.calendar.lastTermDay(lecture.id());
 		Instant now = this.clock.instant();
 		List<NewTicket.Change> changes = new ArrayList<>();
 		changes.add(first);
@@ -294,8 +307,11 @@ public class TicketService {
 			if (later.id().equals(lecture.id()) || later.cancelled() || later.changed() || !later.startsAt().isAfter(now)) {
 				continue;
 			}
-			LectureSlot there = new LectureSlot(later.slot().date().plusDays(shift), to.startTime(), to.endTime(), to.mode(),
-					to.roomId(), to.meetingLink());
+			LocalDate date = later.slot().date().plusDays(shift);
+			if (lastDay.isPresent() && date.isAfter(lastDay.get())) {
+				continue; // The term is over by then: there is no week left to hold it in.
+			}
+			LectureSlot there = new LectureSlot(date, to.startTime(), to.endTime(), to.mode(), to.roomId(), to.meetingLink());
 			changes.add(new NewTicket.Change(ChangeOperation.MOVE, later.id(), later.revision(), there, null, null, null,
 					later.facultyId()));
 		}
@@ -415,11 +431,12 @@ public class TicketService {
 	 * Replaces the plan of a ticket that is not yet applied, and checks it again. A rejected ticket becomes a draft again, one
 	 * revision later, to be sent for review once more. A ticket under review keeps its approvals when only the description or
 	 * the people asked change, and loses them when the lecture's destination changes, because what was approved is no longer
-	 * what is proposed; the reviewers are asked again.
+	 * what is proposed; the reviewers are asked again. A reviewer added without that is asked; the others are not told again.
+	 * A draft or a ticket under review whose earliest lecture has started is expired instead, as applying it would do.
 	 */
 	@Transactional
-	public TicketDetail edit(UUID id, Edit edit) {
-		Ticket ticket = this.support.load(id);
+	public Progress edit(UUID id, Edit edit) {
+		Ticket ticket = this.support.loadForUpdate(id);
 		TicketFacts facts = this.support.facts(ticket);
 		this.support.requireSeen(facts);
 		this.authorization.require(AcademicPermissions.TICKETS_EDIT_OWN, facts);
@@ -429,6 +446,11 @@ public class TicketService {
 		}
 		if (ticket.version() != edit.expectedVersion()) {
 			throw ApiException.conflict(STALE_TICKET, "The ticket was changed after you read it. Read it again.");
+		}
+		this.support.requireAuthorMayStillRaise(ticket);
+		// A rejected ticket never expires: it can be planned again for as long as its lecture has not started.
+		if (ticket.status().isOpen() && this.applier.due(ticket)) {
+			return this.applier.expire(ticket);
 		}
 		if (edit.reviewers() != null && ticket.status() != TicketStatus.IN_REVIEW) {
 			throw invalid(List.of(new ApiFieldError("reviewers", "not_in_review",
@@ -463,19 +485,22 @@ public class TicketService {
 			expires = expiresAt(lecture, change.target());
 		}
 		List<NewReview> reviewers = (edit.reviewers() == null) ? null
-				: this.support.validatedReviewers(ticket.authorUserId(), edit.reviewers());
+				: this.support.validatedReviewers(ticket, edit.reviewers(), false, "reviewers");
 
 		boolean underReview = ticket.status() == TicketStatus.IN_REVIEW;
 		boolean approvalsCleared = underReview && planChanged(current, changes);
+		boolean rewritten = planChanged(current, changes) || reasonChanged(current, changes);
 		this.tickets.replaceChanges(id, changes);
 		Ticket edited = ticket.edited(clean(edit.description()), expires);
 		if (ticket.status() == TicketStatus.REJECTED) {
 			edited = edited.resubmitted();
 		}
-		edited = this.tickets.update(edited);
+		// A new version whenever what is proposed differs, so a reviewer who read the earlier plan is told it is stale.
+		edited = rewritten ? this.tickets.revise(edited) : this.tickets.update(edited);
 		if (approvalsCleared) {
 			this.tickets.resetDecisions(id, edited.revisionNo());
 		}
+		Set<UUID> askedBefore = (reviewers == null) ? Set.of() : this.tickets.reviewerUserIds(id, edited.revisionNo());
 		if (reviewers != null) {
 			this.tickets.syncReviewers(id, edited.revisionNo(), reviewers);
 		}
@@ -483,11 +508,20 @@ public class TicketService {
 			// The people asked are asked again.
 			this.notices.publish(TicketChanged.Kind.EDITED, edited);
 		}
+		else if (reviewers != null) {
+			Set<UUID> added = reviewers.stream()
+				.map(NewReview::reviewerUserId)
+				.filter((reviewer) -> !askedBefore.contains(reviewer))
+				.collect(Collectors.toSet());
+			if (!added.isEmpty()) {
+				this.notices.publishReviewRequested(edited, added);
+			}
+		}
 		this.auditLog.record(AuditEntry.of("rescheduling.ticket.edited", "ticket", id)
 			.withChange("from", ticket.status().name())
 			.withChange("to", edited.status().name())
 			.withChange("approvalsCleared", String.valueOf(approvalsCleared)));
-		return checked(edited, CheckTrigger.SUBMISSION);
+		return new Progress(Outcome.DONE, checked(edited, CheckTrigger.SUBMISSION));
 	}
 
 	// --- applying ---------------------------------------------------------------------------------------------------
@@ -514,18 +548,23 @@ public class TicketService {
 					if (!this.authorization.can(AcademicPermissions.TICKETS_REVERT, facts)) {
 						this.authorization.require(AcademicPermissions.TICKETS_REVERT_IN_SCOPE, facts);
 					}
+					this.support.requireAuthorMayStillRaise(ticket);
 				}
 				else if (ticket.type() == TicketType.CANCEL) {
 					if (!this.authorization.can(AcademicPermissions.TICKETS_CANCEL, facts)) {
 						this.authorization.require(AcademicPermissions.TICKETS_CANCEL_ON_BEHALF, facts);
 					}
+					this.support.requireAuthorMayStillRaise(ticket);
 				}
 				else {
+					// The facts of the ticket name who taught the lecture when it was raised; self-approval is for who does now.
 					this.authorization.require(AcademicPermissions.TICKETS_SELF_APPROVE, facts);
+					this.support.requireAuthorStillTeaches(ticket);
 				}
 				yield this.applier.applyNow(ticket, ApprovalPath.SELF);
 			}
 			case IN_REVIEW -> {
+				this.support.requireAuthorMayStillRaise(ticket);
 				if (reviewVerdict(ticket) != Verdict.APPROVED) {
 					throw ApiException.conflict(REVIEWS_PENDING, "Not everyone asked to review the ticket has answered yet.");
 				}
@@ -625,7 +664,7 @@ public class TicketService {
 		return this.support.checked(ticket, trigger);
 	}
 
-	/** Whether the edit changes what is proposed: what is done, or where the lecture goes. */
+	/** Whether the edit changes what is proposed: what is done, where the lecture goes, or the link it is joined by. */
 	private static boolean planChanged(List<TicketChange> current, List<NewTicket.Change> changes) {
 		if (current.size() != changes.size()) {
 			return true;
@@ -650,7 +689,17 @@ public class TicketService {
 		}
 		return !before.date().equals(after.date()) || !before.startTime().equals(after.startTime())
 				|| !before.endTime().equals(after.endTime()) || before.mode() != after.mode()
-				|| !Objects.equals(before.roomId(), after.roomId());
+				|| !Objects.equals(before.roomId(), after.roomId()) || !Objects.equals(before.meetingLink(), after.meetingLink());
+	}
+
+	/** Whether an edit that keeps the plan words it differently: the reason is part of what a reviewer reads. */
+	private static boolean reasonChanged(List<TicketChange> current, List<NewTicket.Change> changes) {
+		for (int i = 0; i < Math.min(current.size(), changes.size()); i++) {
+			if (!Objects.equals(current.get(i).reason(), changes.get(i).reason())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** The earliest lecture the ticket involves: when it lapses if not applied. */
@@ -720,8 +769,14 @@ public class TicketService {
 				errors.add(new ApiFieldError("target.meetingLink", "link_not_allowed", "Only an online lecture has a link."));
 			}
 		}
-		else if (target.roomId() != null) {
-			errors.add(new ApiFieldError("target.roomId", "room_not_allowed", "An online lecture has no room."));
+		else {
+			if (target.roomId() != null) {
+				errors.add(new ApiFieldError("target.roomId", "room_not_allowed", "An online lecture has no room."));
+			}
+			if (target.meetingLink() != null && !MeetingLinks.isWebLink(target.meetingLink())) {
+				errors.add(new ApiFieldError("target.meetingLink", "invalid_link",
+						"A meeting link is a web address that starts with http:// or https://."));
+			}
 		}
 		if (target.startTime() != null && target.endTime() != null && target.date() != null) {
 			if (lecture != null && target.endTime().getHour() - target.startTime().getHour() != lecture.slot().hours()) {
