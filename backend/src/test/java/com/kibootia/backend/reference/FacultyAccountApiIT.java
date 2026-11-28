@@ -67,7 +67,7 @@ class FacultyAccountApiIT extends TimetableApiTest {
 		// Linking a faculty member to the account they already have is not a second link.
 		put(admin(), "/api/v1/faculties/" + this.facultyRao + "/account", body(RAO_USER, 0)).andExpect(status().isOk());
 		// Once Dr Rao lets the account go, another faculty member may take it.
-		put(admin(), "/api/v1/faculties/" + this.facultyRao + "/account", body(null, 1)).andExpect(status().isOk());
+		put(admin(), "/api/v1/faculties/" + this.facultyRao + "/account", body(null, 0)).andExpect(status().isOk());
 		put(admin(), path, body(RAO_USER, 0)).andExpect(status().isOk())
 			.andExpect(jsonPath("$.userId").value(RAO_USER.toString()));
 	}
