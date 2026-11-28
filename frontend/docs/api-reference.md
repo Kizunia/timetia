@@ -84,7 +84,8 @@ Query: `date`, `startTime`, `endTime` (required, on the hour, 08:00 to 20:00, st
 { id, code, name, roomType, capacity?, fits: boolean }[]    // only rooms free for every hour asked; fits first, then by code
 ```
 `fits`: no `sessionType` → true; `LAB` → room is `LAB`; `THEORY` → `CLASSROOM`; `TUTORIAL` → `TUTORIAL_ROOM` or `CLASSROOM`.
-A room that does not fit is still offered (the server only suggests; the author picks).
+A room that does not fit is still listed, but a ticket that puts the lecture there gets the `ROOM_UNFIT` conflict and
+cannot be applied, so the room picker shows it disabled.
 A Sunday → 400 field `date` code `sunday`; a holiday or a day of an exam week → 400 field `date` code `closed_day` (P4).
 
 ## 4. Tickets (exist unless marked)
@@ -121,7 +122,7 @@ ChangeResponse  { operation: "MOVE"|"CANCEL"|"REASSIGN_FACULTY"|"CREATE_EXTRA"|"
                   beforeFacultyId?, beforeFacultyName?: string /* +P2 */,
                   lecture?: { date, startTime, endTime, mode, roomCode?, subjectCode?, facultyName? } /* +P2, detail only: the lecture as it is NOW */ }
 Slot            { date, startTime, endTime, mode, roomId?, roomCode?: string /* +P2 */, meetingLink? }
-ConflictResponse{ type, message, lectureId?, conflictingLectureId?, conflictingTicketId? }
+ConflictResponse{ type, message, lectureId?, conflictingLectureId?, conflictingTicketId? }   // type: see domain.md 3.5 (incl. ROOM_UNFIT)
 ReviewResponse  { reviewerUserId, reviewerName?: string /* +P2 */, capacity: "HOD"|"CR"|"BR"|"AFFECTED_FACULTY"|"OTHER_FACULTY",
                   status: "PENDING"|"APPROVED"|"REJECTED"|"ACKNOWLEDGED", reason?, decidedAt?, revisionNo, escalation: boolean }
 ```

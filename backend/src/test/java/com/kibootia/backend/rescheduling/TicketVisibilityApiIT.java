@@ -38,7 +38,7 @@ class TicketVisibilityApiIT extends ReschedulingApiTest {
 	@BeforeEach
 	void raiseFourTickets() throws Exception {
 		this.theory = raise(RAO_USER, move(lecture(this.theoryOop, "2026-07-06"), "2026-07-09", 9, 10, this.room101));
-		this.labA2Ticket = raise(ROY_USER, move(lecture(this.labA2, "2026-07-07"), "2026-07-09", 9, 11, this.room102));
+		this.labA2Ticket = raise(ROY_USER, move(lecture(this.labA2, "2026-07-07"), "2026-07-09", 9, 11, this.lab1));
 		this.labA1Ticket = raise(RAO_USER, cancel(lecture(this.labA1, "2026-07-07"), "Lab is not ready"));
 		this.thermo = raise(MEHTA_USER, move(lecture(this.theoryThermo, "2026-07-06"), "2026-07-08", 9, 10, this.room201));
 	}

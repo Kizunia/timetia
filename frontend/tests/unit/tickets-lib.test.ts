@@ -60,6 +60,7 @@ describe("problems", () => {
     expect(conflictsOf(blocked)).toEqual([{ type: "ROOM_OCCUPIED", message: "R101 is taken" }]);
     expect(conflictsOf(refused)).toEqual([]);
     expect(CONFLICT_LABEL.ROOM_OCCUPIED).toBe("Room is taken");
+    expect(CONFLICT_LABEL.ROOM_UNFIT).toBe("Room does not suit the lecture");
   });
 });
 

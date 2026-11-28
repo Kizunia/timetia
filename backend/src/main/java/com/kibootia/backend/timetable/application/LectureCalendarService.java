@@ -35,12 +35,14 @@ import com.kibootia.backend.timetable.ConflictType;
 import com.kibootia.backend.timetable.LectureCalendar;
 import com.kibootia.backend.timetable.LectureChange;
 import com.kibootia.backend.timetable.LectureConflict;
+import com.kibootia.backend.timetable.LectureMode;
 import com.kibootia.backend.timetable.LectureSlot;
 import com.kibootia.backend.timetable.LectureView;
 import com.kibootia.backend.timetable.ChangeConflictException;
 import com.kibootia.backend.timetable.domain.ClaimKey;
 import com.kibootia.backend.timetable.domain.ClaimKind;
 import com.kibootia.backend.timetable.domain.Claims;
+import com.kibootia.backend.timetable.domain.RoomFit;
 
 /**
  * Reads lectures as they are now and makes changes to them, for the rescheduling module. The rule it keeps: a teacher, a
@@ -208,6 +210,10 @@ class LectureCalendarService implements LectureCalendar {
 			.map(LectureChange::facultyId)
 			.collect(Collectors.toSet()));
 		List<ClosureDetails> closures = closuresAround(changes);
+		Map<UUID, RoomDetails> targetRooms = this.directory.rooms(changes.stream()
+			.filter(LectureCalendarService::needsARoomThatFits)
+			.map((change) -> change.target().roomId())
+			.collect(Collectors.toSet()));
 		List<LectureConflict> conflicts = new ArrayList<>(planning);
 		Map<LectureChange, Set<ClaimKey>> wanted = new LinkedHashMap<>();
 
@@ -241,6 +247,7 @@ class LectureCalendarService implements LectureCalendar {
 				conflicts.add(changed(change, "The lecture's teaching assignment no longer exists."));
 				continue;
 			}
+			unfitRoom(change, occurrence, targetRooms).ifPresent(conflicts::add);
 			wanted.put(change, claimsOf(occurrence, assignment, change));
 		}
 		conflicts.addAll(clashes(wanted, current, moving));
@@ -382,6 +389,32 @@ class LectureCalendarService implements LectureCalendar {
 			case SAME_SLOT_TICKET -> "Another ticket already moved a lecture into this slot" + when + ".";
 			default -> "The slot is held" + when + ".";
 		};
+	}
+
+	/**
+	/**
+	 * Whether the change puts the lecture in a room it chose, which must then suit it ({@link RoomFit}): a move (a
+	 * reschedule, a permanent change, either side of an exchange) or a new lecture, in person. A substitute keeps the room,
+	 * and a revert puts the lecture back where it was, which the base timetable or an earlier change decided, so neither is
+	 * checked. The base weekly timetable itself is not checked either.
+	 */
+	private static boolean needsARoomThatFits(LectureChange change) {
+		return !change.isCancel() && !change.isReassign() && !change.isRestore() && change.target() != null
+				&& change.target().mode() == LectureMode.IN_PERSON && change.target().roomId() != null;
+	}
+
+	/** A room of the wrong kind for the lecture: a lab needs a lab, theory a classroom. A room that is gone is not judged. */
+	private static Optional<LectureConflict> unfitRoom(LectureChange change, Occurrence occurrence,
+			Map<UUID, RoomDetails> rooms) {
+		if (!needsARoomThatFits(change)) {
+			return Optional.empty();
+		}
+		RoomDetails room = rooms.get(change.target().roomId());
+		if (room == null || RoomFit.fits(room.roomType(), occurrence.sessionType())) {
+			return Optional.empty();
+		}
+		return Optional.of(new LectureConflict(ConflictType.ROOM_UNFIT, change.occurrenceId(),
+				RoomFit.whyNot(room.code(), room.roomType(), occurrence.sessionType()), null, null));
 	}
 
 	/**

@@ -56,7 +56,7 @@ class NotificationApiIT extends ReschedulingApiTest {
 	@DisplayName("a lab change tells the BR and students of its batch, and not the CR or the other batch")
 	void theSessionRuleLimitsTheClass() throws Exception {
 		People people = people();
-		String lab = raise(ROY_USER, move(lecture(this.labA2, "2026-07-07"), "2026-07-09", 9, 11, this.room102));
+		String lab = raise(ROY_USER, move(lecture(this.labA2, "2026-07-07"), "2026-07-09", 9, 11, this.lab1));
 
 		applyOk(ROY_USER, lab);
 

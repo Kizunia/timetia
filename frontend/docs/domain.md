@@ -177,6 +177,7 @@ outline button).
 | `DIVISION_BUSY` | Division is busy | The division has a theory lecture then |
 | `BATCH_BUSY` | Batch is busy | The batch has a lecture then |
 | `ROOM_OCCUPIED` | Room is taken | The room holds another lecture then |
+| `ROOM_UNFIT` | Room does not suit the lecture | The room is of the wrong kind: a lab needs a lab room, theory a classroom, a tutorial a tutorial room or a classroom. Seats are not checked. Not raised for a substitute, a revert, or the base timetable |
 | `SAME_SLOT_TICKET` | Another ticket took this slot | An applied ticket moved a lecture there first |
 | `OUTSIDE_CALENDAR` | Outside the calendar | A Sunday, or outside the term |
 | `OUTSIDE_SLOT_GRID` | Outside teaching hours | Not on the hour between 08:00 and 20:00 |

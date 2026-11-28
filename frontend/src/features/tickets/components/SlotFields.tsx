@@ -15,10 +15,11 @@ import { MODE_LABEL, ROOM_TYPE_LABEL } from "@/lib/labels";
 
 type SessionType = components["schemas"]["LiveLectureResponse"]["sessionType"];
 
+/** Why a free room is no use for the lecture. The server refuses a ticket that puts a lecture in one (ROOM_UNFIT). */
 const NOT_FITTING: Record<SessionType, string> = {
   LAB: " (not a lab room)",
   THEORY: " (not a classroom)",
-  TUTORIAL: " (not a tutorial room)",
+  TUTORIAL: " (not a tutorial room or classroom)",
 };
 
 function roomLabel(room: FreeRoom, sessionType: SessionType | undefined) {
@@ -159,8 +160,9 @@ export function SlotFields({
                   />
                 </SelectTrigger>
                 <SelectContent>
+                  {/* The rooms that suit the lecture come first; the others are shown, greyed out, so the list explains itself. */}
                   {(rooms.data ?? []).map((room) => (
-                    <SelectItem key={room.id} value={room.id}>
+                    <SelectItem key={room.id} value={room.id} disabled={!room.fits && sessionType !== undefined}>
                       {roomLabel(room, sessionType)}
                     </SelectItem>
                   ))}

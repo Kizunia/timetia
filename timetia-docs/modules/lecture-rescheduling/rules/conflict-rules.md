@@ -18,7 +18,7 @@ There is **no warning level**. A ticket cannot be accepted until every [conflict
 | Division busy | The division already has a lecture in the target slot. |
 | Batch busy | The batch has a lab or tutorial in the target slot. |
 | Room occupied | The target room already has a session (in-person lectures only). |
-| Room unfit | Wrong room type, or seats below class strength (in-person lectures only). |
+| Room unfit | Wrong room type for the session: a lab needs a lab room, theory a classroom, a tutorial a tutorial room or a classroom (in-person lectures only; see [rooms](rooms-and-location.md)). Seats are not checked, because class strength is not held. |
 | Two tickets for the same slot or room | See [same-slot tickets](same-slot-tickets.md). |
 | Outside the calendar | Holiday, exam week, Sunday, or outside 08:00 to 20:00. |
 
