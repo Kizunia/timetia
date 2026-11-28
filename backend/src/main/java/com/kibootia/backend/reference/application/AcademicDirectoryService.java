@@ -96,7 +96,8 @@ class AcademicDirectoryService implements AcademicDirectory {
 	public Map<UUID, RoomDetails> rooms(Collection<UUID> roomIds) {
 		return this.catalog.findRooms(roomIds)
 			.stream()
-			.collect(Collectors.toUnmodifiableMap(Room::id, (room) -> new RoomDetails(room.id(), room.code(), room.name())));
+			.collect(Collectors.toUnmodifiableMap(Room::id, (room) -> new RoomDetails(room.id(), room.code(), room.name(),
+					room.roomType().name())));
 	}
 
 	@Override

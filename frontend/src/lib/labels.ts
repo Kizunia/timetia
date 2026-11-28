@@ -58,6 +58,7 @@ export const CONFLICT_LABEL = {
   DIVISION_BUSY: "Division is busy",
   BATCH_BUSY: "Batch is busy",
   ROOM_OCCUPIED: "Room is taken",
+  ROOM_UNFIT: "Room does not suit the lecture",
   SAME_SLOT_TICKET: "Another ticket took this slot",
   OUTSIDE_CALENDAR: "Outside the calendar",
   OUTSIDE_SLOT_GRID: "Outside teaching hours",

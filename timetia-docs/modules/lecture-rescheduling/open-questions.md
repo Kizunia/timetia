@@ -4,7 +4,7 @@
 - **Module:** lecture-rescheduling
 - **Status:** draft
 - **Owner:** ishanKulkarni13
-- **Last updated:** 2026-11-25
+- **Last updated:** 2026-11-26
 
 Live list of unresolved decisions. Items answered by the owner are in the resolved table below. Original questions: [module spec](_archive/original-spec.md), section 13.
 
@@ -19,7 +19,7 @@ Live list of unresolved decisions. Items answered by the owner are in the resolv
 | Ticket history timeline | [audit log](requirements/audit-log.md) | Actions are in the administrator's audit log; there is no per-ticket view |
 | Holidays, exam weeks, configurable slot grid | [conflict rules](rules/conflict-rules.md) | The grid is fixed at 08:00 to 20:00 and no day is a holiday |
 | Shared courses | [shared courses](rules/shared-courses.md) | Not handled: checks and notifications cover the lecture's own division or batch |
-| Room fit as a conflict | [rooms](rules/rooms-and-location.md) | Free rooms of the wrong kind are marked, not refused |
+| Room fit by seats | [rooms](rules/rooms-and-location.md) | Room **type** is checked (`ROOM_UNFIT`, built 2026-11-26). Seats are not: no class or batch strength is held anywhere |
 | Information notes (projector, load, short notice) | [faculty load](rules/faculty-load.md) | Not shown |
 | `occurrence.*` events for attendance | [scope](overview/scope.md) | Not published |
 | Re-checking tickets when a new timetable version is published | [timetable version changes](integration/timetable-version-changes.md) | Publishing is refused while applied changes would be lost |
