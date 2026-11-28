@@ -1,5 +1,7 @@
 package com.kibootia.backend.rescheduling;
 
+import java.util.Collection;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -11,5 +13,11 @@ public interface TicketVisibility {
 
 	/** Whether the ticket exists and the signed-in caller may see it. */
 	boolean visibleToCaller(UUID ticketId);
+
+	/**
+	 * The tickets among {@code ticketIds} that exist and the signed-in caller may see, asked in one transaction for a page of
+	 * issues or notifications.
+	 */
+	Set<UUID> visibleToCaller(Collection<UUID> ticketIds);
 
 }

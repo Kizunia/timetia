@@ -80,6 +80,7 @@ function detail(overrides: Record<string, unknown> = {}) {
     mentionedFacultyIds: ["f-1"],
     mentionedFaculty: [{ id: "f-1", name: "Dr Rao" }],
     linkedTicketIds: ["ticket-abc123"],
+    linkedTickets: [{ id: "ticket-abc123", visible: true }],
     closedAt: null,
     closedByUserId: null,
     closedByName: null,
@@ -114,13 +115,30 @@ describe("one issue", () => {
   });
 
   it("offers someone who is neither opener nor mentioned nothing, and no ticket link they cannot follow", async () => {
-    api(detail({ openerUserId: OTHER }));
+    api(detail({ openerUserId: OTHER, linkedTickets: [{ id: "ticket-abc123", visible: false }] }));
     renderScreen(<IssueDetailScreen id="i-1" />, meWith([]));
 
     await screen.findByRole("heading", { name: "Extra class" });
     expect(screen.queryByRole("button", { name: "Close the issue" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /ticket abc123/ })).not.toBeInTheDocument();
     expect(screen.getByText("ticket abc123")).toBeInTheDocument();
+  });
+
+  it("links only the tickets the server says the viewer may open, even when they hold a ticket permission", async () => {
+    api(
+      detail({
+        linkedTicketIds: ["ticket-abc123", "ticket-def456"],
+        linkedTickets: [
+          { id: "ticket-abc123", visible: true },
+          { id: "ticket-def456", visible: false },
+        ],
+      }),
+    );
+    renderScreen(<IssueDetailScreen id="i-1" />, meWith(["rescheduling.tickets.view-in-scope"]));
+
+    expect(await screen.findByRole("link", { name: "ticket abc123" })).toHaveAttribute("href", "/tickets/ticket-abc123");
+    expect(screen.queryByRole("link", { name: /ticket def456/ })).not.toBeInTheDocument();
+    expect(screen.getByText("ticket def456")).toBeInTheDocument();
   });
 
   it("says who closed it", async () => {

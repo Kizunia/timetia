@@ -149,7 +149,8 @@ ReviewResponse  { reviewerUserId, reviewerName?: string /* +P2 */, capacity: "HO
 { id, status: "OPEN"|"CLOSED", sessionType, departmentId, divisionId, batchId?, title, description?,
   openerUserId, openerName?: string /* +P3 */, divisionCode?: string /* +P3 */,
   mentionedFacultyIds: string[], mentionedFaculty?: { id, name }[] /* +P3 */,
-  linkedTicketIds: string[], closedAt?, closedByUserId?, closedByName?: string /* +P3 */,
+  linkedTicketIds: string[],
+  linkedTickets: { id, visible: boolean }[] /* the same tickets; link by `visible`, not by permissions */, closedAt?, closedByUserId?, closedByName?: string /* +P3 */,
   version, createdAt, updatedAt }
 ```
 | Call | Body | Notes |
@@ -200,7 +201,8 @@ changed**), `DELETE /<res>/{id}` (204). Duplicate code → 409 `reference.duplic
 Every response also has `id`, `version`, `createdAt`, `updatedAt`.
 
 `PUT /faculties/{id}/account` — **NEW (P3)**: body `{ userId: string | null, version }` → `FacultyResponse`. Links or
-unlinks the sign-in account. `userId` → `unknown_user`.
+unlinks the sign-in account. `userId` → `unknown_user`. An account another live faculty record already holds → 409
+`reference.account_already_linked` (also on `POST /faculties` with a `userId`, which must name a known user).
 
 Users for the account picker: `GET /users?q&state&page&size` → page of `UserResponse { id, username?, email?, name, state, ... }`
 (admin, exists).

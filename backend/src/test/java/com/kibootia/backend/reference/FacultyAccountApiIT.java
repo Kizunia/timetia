@@ -47,6 +47,44 @@ class FacultyAccountApiIT extends TimetableApiTest {
 	}
 
 	@Test
+	@DisplayName("an account already linked to another faculty member is refused, on linking and on creating")
+	void oneAccountIsOneFacultyMember() throws Exception {
+		String path = "/api/v1/faculties/" + this.facultyRoy + "/account";
+
+		// Rao's account is taken by Dr Rao: linking it to Dr Roy, or creating a new teacher with it, is refused.
+		put(admin(), path, body(RAO_USER, 0)).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("reference.account_already_linked"));
+		post(admin(), "/api/v1/faculties", "{\"code\":\"RAO2\",\"name\":\"Dr Rao again\",\"departmentId\":\""
+				+ this.deptCse + "\",\"userId\":\"" + RAO_USER + "\"}")
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("reference.account_already_linked"));
+		post(admin(), "/api/v1/faculties", "{\"code\":\"NEW\",\"name\":\"Dr New\",\"departmentId\":\"" + this.deptCse
+				+ "\",\"userId\":\"" + UUID.randomUUID() + "\"}")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[*].field", hasItem("userId")));
+		assertThat(count("select count(*) from audit_entry where action = 'reference.faculty.account-linked'")).isZero();
+
+		// Linking a faculty member to the account they already have is not a second link.
+		put(admin(), "/api/v1/faculties/" + this.facultyRao + "/account", body(RAO_USER, 0)).andExpect(status().isOk());
+		// Once Dr Rao lets the account go, another faculty member may take it.
+		put(admin(), "/api/v1/faculties/" + this.facultyRao + "/account", body(null, 1)).andExpect(status().isOk());
+		put(admin(), path, body(RAO_USER, 0)).andExpect(status().isOk())
+			.andExpect(jsonPath("$.userId").value(RAO_USER.toString()));
+	}
+
+	@Test
+	@DisplayName("a deleted faculty member no longer holds the account")
+	void aDeletedFacultyFreesTheAccount() throws Exception {
+		UUID person = somebody();
+		String created = read(post(admin(), "/api/v1/faculties", "{\"code\":\"TEMP\",\"name\":\"Dr Temp\",\"departmentId\":\""
+				+ this.deptCse + "\",\"userId\":\"" + person + "\"}").andExpect(status().isCreated()), "$.id");
+		put(admin(), "/api/v1/faculties/" + this.facultyRoy + "/account", body(person, 0)).andExpect(status().isConflict());
+
+		delete(admin(), "/api/v1/faculties/" + created).andExpect(status().isNoContent());
+		put(admin(), "/api/v1/faculties/" + this.facultyRoy + "/account", body(person, 0)).andExpect(status().isOk());
+	}
+
+	@Test
 	@DisplayName("only someone who manages the configuration may link an account")
 	void onlyAdministrators() throws Exception {
 		UUID person = somebody();

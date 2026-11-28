@@ -14,7 +14,8 @@ import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
 /**
  * An issue as the API returns it. {@code batchId} is null for a theory issue, which is for the whole division.
  * {@code mentionedFacultyIds} are faculty records; {@code linkedTicketIds} are the tickets that answer it. The names and
- * codes save the screens a lookup; one is null when its record was deleted.
+ * codes save the screens a lookup; one is null when its record was deleted. {@code linkedTickets} holds the same tickets
+ * as {@code linkedTicketIds}, each with whether the caller may open it.
  */
 public record IssueResponse(
 		@Schema(requiredMode = REQUIRED) UUID id,
@@ -37,6 +38,7 @@ public record IssueResponse(
 		@Schema(nullable = true) String closedByName,
 		@Schema(nullable = true) String divisionCode,
 		@Schema(nullable = true) String batchCode,
-		@Schema(requiredMode = REQUIRED) List<MentionedFaculty> mentionedFaculty) {
+		@Schema(requiredMode = REQUIRED) List<MentionedFaculty> mentionedFaculty,
+		@Schema(requiredMode = REQUIRED) List<LinkedTicket> linkedTickets) {
 
 }
