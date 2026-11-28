@@ -2253,6 +2253,54 @@
         "required" : [ "code", "createdAt", "endDate", "id", "name", "startDate", "updatedAt", "version" ],
         "type" : "object"
       },
+      "TicketHistoryEntryResponse" : {
+        "properties" : {
+          "actor" : {
+            "description" : "SYSTEM when no user acted, ERASED when the user is gone.",
+            "enum" : [ "SYSTEM", "USER", "ERASED" ],
+            "type" : "string"
+          },
+          "actorName" : {
+            "description" : "Their current name; absent for the system and for a user who is gone.",
+            "type" : [ "string", "null" ]
+          },
+          "actorUserId" : {
+            "description" : "Who acted; absent for the system.",
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          },
+          "details" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "description" : "Details recorded with the event, such as from, to, decision, capacity, type or path.",
+            "type" : "object"
+          },
+          "event" : {
+            "description" : "What happened: created, edited, submitted, reviewed, rejected, escalated, applied, blocked, conflicted, conflict-cleared, withdrawn, expired or reverted.",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "occurredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reason" : {
+            "description" : "The reason the reviewer gave; reviews only.",
+            "type" : [ "string", "null" ]
+          },
+          "revisionNo" : {
+            "description" : "The revision a review answered; reviews only.",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ "actor", "details", "event", "id", "occurredAt" ],
+        "type" : "object"
+      },
       "TicketResponse" : {
         "properties" : {
           "actingFacultyId" : {
@@ -9585,6 +9633,86 @@
               }
             },
             "description" : "The record changed meanwhile, or the request clashes with its state."
+          },
+          "500" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "An unexpected failure; quote the `traceId`."
+          }
+        },
+        "tags" : [ "tickets" ]
+      }
+    },
+    "/api/v1/tickets/{id}/history" : {
+      "get" : {
+        "operationId" : "ticketsHistory",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/TicketHistoryEntryResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request is malformed or fails validation; see `errors`."
+          },
+          "401" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "No valid bearer token."
+          },
+          "403" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The caller may not do this."
+          },
+          "404" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such record, or the caller may not see it."
           },
           "500" : {
             "content" : {

@@ -55,7 +55,10 @@ describe("the ticket list", () => {
 
 describe("one ticket", () => {
   const detail = (body: unknown, apply?: () => Response) =>
-    stubApi((call) => (call.method === "POST" && apply ? apply() : json(body)));
+    stubApi((call) => {
+      if (call.path.endsWith("/history")) return json([]);
+      return call.method === "POST" && apply ? apply() : json(body);
+    });
 
   it("offers the author of a draft Apply, Send for review, Edit and Withdraw", async () => {
     detail(ticket());

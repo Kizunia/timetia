@@ -12,6 +12,7 @@ export type TicketChange = Ticket["change"];
 export type Review = Ticket["reviews"][number];
 export type ReviewerCandidate = Schemas["ReviewerCandidateResponse"];
 export type FreeRoom = Schemas["FreeRoomResponse"];
+export type TicketHistoryEntry = Schemas["TicketHistoryEntryResponse"];
 
 export interface TicketListParams {
   page: number;
@@ -36,6 +37,19 @@ export function useTicket(id: string | undefined) {
   return useQuery({
     queryKey: ["ticket", id],
     queryFn: async () => unwrap(await browserApi().GET("/api/v1/tickets/{id}", { params: { path: { id: id! } } })),
+    enabled: Boolean(id),
+  });
+}
+
+/**
+ * What happened to the ticket, oldest first. Keyed under the ticket, so every ticket action refreshes it. Someone who may
+ * not read it is answered 404 (or 403), and the screen leaves it out.
+ */
+export function useTicketHistory(id: string | undefined) {
+  return useQuery({
+    queryKey: ["ticket", id, "history"],
+    queryFn: async () =>
+      unwrap(await browserApi().GET("/api/v1/tickets/{id}/history", { params: { path: { id: id! } } })),
     enabled: Boolean(id),
   });
 }
