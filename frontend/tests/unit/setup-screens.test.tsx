@@ -84,6 +84,28 @@ describe("a campus list", () => {
       sessionType: "THEORY",
     });
   });
+
+  it("creates a holiday with its kind, name and days", async () => {
+    const stub = api(() =>
+      json({ id: "c-1", version: 0, kind: "HOLIDAY", name: "Independence Day", startDate: "2026-08-15", endDate: "2026-08-15" }, 201),
+    );
+    renderScreen(<ResourceTable resource={resource("academic-closures")} />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "New holiday or exam week" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Kind" }));
+    await userEvent.click(screen.getByRole("option", { name: "Holiday" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "Independence Day");
+    await userEvent.type(screen.getByLabelText("First day"), "2026-08-15");
+    await userEvent.type(screen.getByLabelText("Last day"), "2026-08-15");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    await waitFor(() =>
+      expect(sent(stub.calls, "POST")).toMatchObject({
+        path: "/api/v1/academic-closures",
+        body: { kind: "HOLIDAY", name: "Independence Day", startDate: "2026-08-15", endDate: "2026-08-15" },
+      }),
+    );
+  });
 });
 
 describe("a draft timetable", () => {

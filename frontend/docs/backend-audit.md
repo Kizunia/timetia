@@ -137,7 +137,7 @@ reads roles without a scope type only), and a permission added to a role templat
 | Feature | Spec | Note |
 |---|---|---|
 | Ticket history timeline | `requirements/audit-log.md` | Events are recorded; the admin Audit page lists them. Permissions `rescheduling.ticket-audit.view*` exist but no endpoint. |
-| Holidays and exam weeks, configurable slot grid and calendar | `rules/conflict-rules.md` | Grid hardcoded 08-20; no holiday table. |
+| Holidays and exam weeks, configurable slot grid and calendar | `rules/conflict-rules.md` | Grid hardcoded 08-20. Holidays and exam weeks built in Phase 4 (`calendar_closure`, `/academic-closures`). |
 | Shared courses | `rules/shared-courses.md` | Decided in the spec, not implemented. |
 | Room fit as a *conflict* (ROOM_UNFIT) | `rules/rooms-and-location.md` | The Phase 2 suggestion only advises. |
 | Plain-information notes (projector, load, short notice) | `rules/faculty-load.md` | |

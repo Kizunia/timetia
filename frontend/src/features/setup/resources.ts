@@ -1,8 +1,16 @@
 import type { ResourceKey, Row } from "@/features/setup/api";
 import type { Lookups } from "@/features/setup/lookups";
-import { ROOM_TYPE_LABEL, SESSION_LABEL } from "@/lib/labels";
+import { CLOSURE_KIND_LABEL, ROOM_TYPE_LABEL, SESSION_LABEL } from "@/lib/labels";
 
-export type OptionSource = "departments" | "divisions" | "batches" | "subjects" | "faculties" | "sessionTypes" | "roomTypes";
+export type OptionSource =
+  | "departments"
+  | "divisions"
+  | "batches"
+  | "subjects"
+  | "faculties"
+  | "sessionTypes"
+  | "roomTypes"
+  | "closureKinds";
 
 export interface Field {
   name: string;
@@ -105,6 +113,25 @@ export const RESOURCES: readonly Resource[] = [
       { name: "endDate", label: "End date", type: "date", required: true },
     ],
     named: true,
+  },
+  {
+    // Holidays and exam weeks: publishing leaves their days empty and no lecture may be moved onto them.
+    key: "academic-closures",
+    title: "Holidays",
+    one: "holiday or exam week",
+    columns: [
+      { header: "Kind", cell: (row) => (row.kind ? CLOSURE_KIND_LABEL[row.kind] : "—") },
+      { header: "Name", cell: (row) => row.name ?? "—" },
+      { header: "From", cell: (row) => row.startDate ?? "—" },
+      { header: "To", cell: (row) => row.endDate ?? "—" },
+    ],
+    createFields: [
+      { name: "kind", label: "Kind", type: "select", required: true, options: "closureKinds" },
+      name(120),
+      { name: "startDate", label: "First day", type: "date", required: true },
+      { name: "endDate", label: "Last day", type: "date", required: true },
+    ],
+    named: false,
   },
   {
     key: "teaching-assignments",

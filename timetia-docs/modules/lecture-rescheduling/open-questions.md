@@ -16,7 +16,7 @@ Live list of unresolved decisions. Items answered by the owner are in the resolv
 
 | Feature | Rule or requirement | What happens today |
 | --- | --- | --- |
-| Holidays, exam weeks, configurable slot grid | [conflict rules](rules/conflict-rules.md) | The grid is fixed at 08:00 to 20:00 and no day is a holiday |
+| Configurable slot grid | [conflict rules](rules/conflict-rules.md) | The grid is fixed at 08:00 to 20:00. Holidays and exam weeks are built (2026-11-26) |
 | Shared courses | [shared courses](rules/shared-courses.md) | Not handled: checks and notifications cover the lecture's own division or batch |
 | Room fit as a conflict | [rooms](rules/rooms-and-location.md) | Free rooms of the wrong kind are marked, not refused |
 | Information notes (projector, load, short notice) | [faculty load](rules/faculty-load.md) | Not shown |

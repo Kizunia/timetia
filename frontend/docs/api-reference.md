@@ -85,6 +85,7 @@ Query: `date`, `startTime`, `endTime` (required, on the hour, 08:00 to 20:00, st
 ```
 `fits`: no `sessionType` → true; `LAB` → room is `LAB`; `THEORY` → `CLASSROOM`; `TUTORIAL` → `TUTORIAL_ROOM` or `CLASSROOM`.
 A room that does not fit is still offered (the server only suggests; the author picks).
+A Sunday → 400 field `date` code `sunday`; a holiday or a day of an exam week → 400 field `date` code `closed_day` (P4).
 
 ## 4. Tickets (exist unless marked)
 
@@ -179,7 +180,7 @@ ReviewResponse  { reviewerUserId, reviewerName?: string /* +P2 */, capacity: "HO
 
 ## 7. Campus setup (exist; Super Admin, `timetable.config.manage`)
 
-All eight follow one shape: `GET /<res>` (page; `q` text filter on code/name; `sort` ∈ `code`, `name`, `createdAt`),
+All nine follow one shape (holidays have no `code`, no `q` and no `PUT`; see below): `GET /<res>` (page; `q` text filter on code/name; `sort` ∈ `code`, `name`, `createdAt`),
 `POST /<res>`, `GET /<res>/{id}`, `PUT /<res>/{id}` with `RenameRequest { name, version }` (**only the name can be
 changed**), `DELETE /<res>/{id}` (204). Duplicate code → 409 `reference.duplicate_code`.
 
@@ -192,6 +193,7 @@ changed**), `DELETE /<res>/{id}` (204). Duplicate code → 409 `reference.duplic
 | `/rooms` | `{ code, name, roomType, capacity? }` | `roomType`, `capacity?` | `q` |
 | `/faculties` | `{ code, name, departmentId, userId? }` | `departmentId`, `userId?` | `department`, `q` |
 | `/academic-terms` | `{ code, name, startDate, endDate }` (`endDate` → `end_before_start`) | `startDate`, `endDate` | `q` |
+| `/academic-closures` — **NEW (P4)** | `{ kind, name, startDate, endDate }` (`kind` is `HOLIDAY` or `EXAM_WEEK`) (`endDate` → `end_before_start`); 404 `reference.closure_not_found` | `kind`, `name`, `startDate`, `endDate` | `from`, `to` (closures sharing a day with the range); `sort` ∈ `startDate` (default, earliest first), `name`, `createdAt`; **no `PUT`** |
 | `/teaching-assignments` | `{ divisionId, subjectId, facultyId, sessionType, batchId? }` (`THEORY`: no batch → `batch_not_allowed`; lab/tutorial: batch of that division → `batch_required`, `unknown_batch`); duplicate → 409 `reference.duplicate_teaching_assignment` | all ids, `sessionType` | `division`, `faculty`, `subject`; **no `PUT`** |
 
 Every response also has `id`, `version`, `createdAt`, `updatedAt`.

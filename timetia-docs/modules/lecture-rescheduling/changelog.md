@@ -83,3 +83,4 @@ History of business-logic decisions, in the order they were taken with the owner
 ## 2026-11-26 Phase 4
 
 - Each ticket shows its history, oldest first: what happened, who did it and when, read from the audit log (`GET /api/v1/tickets/{id}/history`, [audit log](requirements/audit-log.md)).
+- A Super Admin keeps holidays and exam weeks (`/api/v1/academic-closures`, Campus setup "Holidays" tab); publishing skips their days, and a ticket that moves or adds a lecture onto one is conflicted as outside the calendar, while lectures already on them are left to be cancelled with tickets ([conflict rules](rules/conflict-rules.md)).

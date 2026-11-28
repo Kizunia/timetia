@@ -2,7 +2,7 @@
 
 import { useRows, type Row } from "@/features/setup/api";
 import type { OptionSource } from "@/features/setup/resources";
-import { ROOM_TYPE_LABEL, SESSION_LABEL } from "@/lib/labels";
+import { CLOSURE_KIND_LABEL, ROOM_TYPE_LABEL, SESSION_LABEL } from "@/lib/labels";
 
 export interface Option {
   value: string;
@@ -37,6 +37,7 @@ export function useLookups(): Lookups {
     faculties: of(faculties.data, (row) => row.name ?? ""),
     sessionTypes: fixed(SESSION_LABEL),
     roomTypes: fixed(ROOM_TYPE_LABEL),
+    closureKinds: fixed(CLOSURE_KIND_LABEL),
   };
 
   return {

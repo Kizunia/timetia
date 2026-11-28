@@ -1,6 +1,7 @@
 package com.kibootia.backend.timetable.application;
 
 import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -25,6 +26,8 @@ import com.kibootia.backend.platform.authorization.NoAuthorization;
 import com.kibootia.backend.platform.errors.ApiException;
 import com.kibootia.backend.reference.AcademicDirectory;
 import com.kibootia.backend.reference.AssignmentDetails;
+import com.kibootia.backend.reference.ClosureDetails;
+import com.kibootia.backend.reference.ClosureKind;
 import com.kibootia.backend.reference.FacultyDetails;
 import com.kibootia.backend.reference.RoomDetails;
 import com.kibootia.backend.reference.TermDetails;
@@ -204,6 +207,7 @@ class LectureCalendarService implements LectureCalendar {
 			.filter((change) -> change.isReassign() || change.isRestore())
 			.map(LectureChange::facultyId)
 			.collect(Collectors.toSet()));
+		List<ClosureDetails> closures = closuresAround(changes);
 		List<LectureConflict> conflicts = new ArrayList<>(planning);
 		Map<LectureChange, Set<ClaimKey>> wanted = new LinkedHashMap<>();
 
@@ -227,7 +231,7 @@ class LectureCalendarService implements LectureCalendar {
 				conflicts.add(changed(change, "The faculty member who was to take the lecture no longer exists."));
 				continue;
 			}
-			List<LectureConflict> outside = change.isReassign() ? List.of() : calendarProblems(occurrence, change);
+			List<LectureConflict> outside = change.isReassign() ? List.of() : calendarProblems(occurrence, change, closures);
 			if (!outside.isEmpty()) {
 				conflicts.addAll(outside);
 				continue;
@@ -380,14 +384,38 @@ class LectureCalendarService implements LectureCalendar {
 		};
 	}
 
-	/** The calendar: never a Sunday, never outside the term, and always on the hour between 08:00 and 20:00. */
-	private List<LectureConflict> calendarProblems(Occurrence occurrence, LectureChange change) {
+	/**
+	 * The holidays and exam weeks that may concern the changes: those between the earliest and the latest date a lecture is
+	 * to be moved to, added on or restored to. One lookup for all the changes; none when no change has a date.
+	 */
+	private List<ClosureDetails> closuresAround(List<LectureChange> changes) {
+		List<LocalDate> dates = changes.stream()
+			.filter((change) -> change.target() != null && !change.isReassign())
+			.map((change) -> change.target().date())
+			.sorted()
+			.toList();
+		return dates.isEmpty() ? List.of() : this.directory.closures(dates.get(0), dates.get(dates.size() - 1));
+	}
+
+	/**
+	 * The calendar: never a Sunday, a holiday or an exam week, never outside the term, and always on the hour between 08:00
+	 * and 20:00.
+	 */
+	private List<LectureConflict> calendarProblems(Occurrence occurrence, LectureChange change,
+			List<ClosureDetails> closures) {
 		LectureSlot target = change.target();
 		List<LectureConflict> problems = new ArrayList<>();
 		if (target.date().getDayOfWeek() == DayOfWeek.SUNDAY) {
 			problems.add(new LectureConflict(ConflictType.OUTSIDE_CALENDAR, change.occurrenceId(),
 					target.date() + " is a Sunday.", null, null));
 		}
+		closures.stream()
+			.filter((closure) -> closure.covers(target.date()))
+			.findFirst()
+			.ifPresent((closure) -> problems.add(new LectureConflict(ConflictType.OUTSIDE_CALENDAR, change.occurrenceId(),
+					target.date() + ((closure.kind() == ClosureKind.HOLIDAY) ? " is a holiday (" : " is in an exam week (")
+							+ closure.name() + ").",
+					null, null)));
 		Optional<TermDetails> term = this.timetables.findVersion(occurrence.timetableVersionId())
 			.flatMap((version) -> this.directory.term(version.termId()));
 		if (term.isPresent()

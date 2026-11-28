@@ -19,6 +19,7 @@ import com.kibootia.backend.platform.errors.ApiException;
 import com.kibootia.backend.platform.errors.ApiFieldError;
 import com.kibootia.backend.platform.errors.ProblemCodes;
 import com.kibootia.backend.reference.AcademicDirectory;
+import com.kibootia.backend.reference.ClosureKind;
 import com.kibootia.backend.reference.RoomOption;
 import com.kibootia.backend.timetable.domain.ClaimKey;
 import com.kibootia.backend.timetable.domain.ClaimKind;
@@ -63,7 +64,7 @@ public class RoomAvailabilityService {
 	}
 
 	/**
-	 * @param date a day other than Sunday
+	 * @param date a day other than Sunday, a holiday or a day of an exam week
 	 * @param start on the hour, from 08:00
 	 * @param end on the hour, after {@code start}, up to 20:00
 	 * @param sessionType what the room is for, to order the rooms that suit it first; null for no preference
@@ -116,10 +117,19 @@ public class RoomAvailabilityService {
 		};
 	}
 
-	private static void validate(LocalDate date, LocalTime start, LocalTime end) {
+	private void validate(LocalDate date, LocalTime start, LocalTime end) {
 		List<ApiFieldError> errors = new ArrayList<>();
 		if (date.getDayOfWeek() == DayOfWeek.SUNDAY) {
 			errors.add(new ApiFieldError("date", "sunday", "There are no lectures on a Sunday."));
+		}
+		else {
+			this.directory.closures(date, date)
+				.stream()
+				.findFirst()
+				.ifPresent((closure) -> errors.add(new ApiFieldError("date", "closed_day",
+						"There are no lectures on " + date + ": "
+								+ ((closure.kind() == ClosureKind.HOLIDAY) ? "it is a holiday (" : "it is in an exam week (")
+								+ closure.name() + ").")));
 		}
 		if (!onTheHour(start) || !onTheHour(end) || !start.isBefore(end) || start.isBefore(DAY_STARTS)
 				|| end.isAfter(DAY_ENDS)) {
