@@ -94,7 +94,8 @@ const MESSAGES: Record<string, string> = {
   "timetable.reference_missing": "Something this timetable refers to (a term, an assignment or a room) no longer exists.",
   "timetable.clash": "This would book a teacher, a room or a group of students twice.",
   "timetable.slot_taken": "Someone else took that slot a moment ago. Check the timetable and try again.",
-  "timetable.changes_would_be_lost": "Lectures this version would replace have applied changes. Revert those tickets first.",
+  "timetable.changes_would_be_lost":
+    "Lectures this version would replace have applied changes or are extra lectures. Revert those tickets or cancel the extra lectures first.",
   // --- Timetia: tickets -----------------------------------------------------------------------------------------
   "rescheduling.ticket_not_found": "That ticket could not be found, or you may not see it.",
   "rescheduling.lecture_not_found": "That lecture could not be found, or you may not see it.",

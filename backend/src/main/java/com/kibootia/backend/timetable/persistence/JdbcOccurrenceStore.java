@@ -63,23 +63,18 @@ class JdbcOccurrenceStore extends JdbcSupport implements OccurrenceStore {
 			    ?, FALSE, ?, ?)
 			""";
 
-	// The ids of the division's active lectures whose base date is in the range: what a new version that starts there replaces.
-	private static final String ACTIVE_IDS_BETWEEN = """
-			SELECT id FROM lecture_occurrence
+	// The division's active lectures whose base date is in the range: what a new version that starts there replaces. They are
+	// locked, so this reads what is committed now and no ticket can change one of them before the transaction ends.
+	private static final String LOCK_ACTIVE_BETWEEN = """
+			SELECT id, timetable_entry_id, is_cancelled, changed_by_ticket_id FROM lecture_occurrence
 			WHERE tenant_id = ? AND division_id = ? AND record_status = ? AND occurrence_date >= ? AND occurrence_date < ?
+			FOR UPDATE
 			""";
 
 	// Marks lectures superseded. The time is set but the version is left alone, as the bulk update it replaces did.
 	private static final String SUPERSEDE = """
 			UPDATE lecture_occurrence SET record_status = ?, updated_at = ?
 			WHERE tenant_id = ? AND id IN (%s)
-			""";
-
-	// How many of those lectures have a change laid over them?
-	private static final String COUNT_CHANGED = """
-			SELECT COUNT(*) FROM lecture_occurrence
-			WHERE tenant_id = ? AND division_id = ? AND record_status = ? AND occurrence_date >= ? AND occurrence_date < ?
-			  AND changed_by_ticket_id IS NOT NULL
 			""";
 
 	// One lecture by id, of any status: the operations that change a lecture found it this way.
@@ -173,23 +168,34 @@ class JdbcOccurrenceStore extends JdbcSupport implements OccurrenceStore {
 	}
 
 	@Override
-	public List<UUID> supersede(UUID divisionId, LocalDate from, LocalDate toExclusive) {
-		List<UUID> ids = queryList(ACTIVE_IDS_BETWEEN, (row) -> uuid(row, "id"), tenant(), divisionId,
+	public Replaceable lockReplaceable(UUID divisionId, LocalDate from, LocalDate toExclusive) {
+		List<Replaced> rows = queryList(LOCK_ACTIVE_BETWEEN, JdbcOccurrenceStore::toReplaced, tenant(), divisionId,
 				OccurrenceStatus.ACTIVE, from, toExclusive);
-		if (!ids.isEmpty()) {
-			List<Object> parameters = new ArrayList<>();
-			parameters.add(OccurrenceStatus.SUPERSEDED);
-			parameters.add(this.clock.instant());
-			parameters.add(tenant());
-			parameters.addAll(ids);
-			execute(SUPERSEDE.formatted(placeholders(ids.size())), parameters.toArray());
-		}
-		return ids;
+		return new Replaceable(rows.stream().map(Replaced::id).toList(), rows.stream().filter(Replaced::changed).count());
+	}
+
+	private static Replaced toReplaced(ResultSet row) throws SQLException {
+		// An extra lecture exists only because a ticket made it, so it would be lost unless it has been cancelled.
+		boolean changed = (uuidOrNull(row, "timetable_entry_id") == null) ? !row.getBoolean("is_cancelled")
+				: uuidOrNull(row, "changed_by_ticket_id") != null;
+		return new Replaced(uuid(row, "id"), changed);
+	}
+
+	private record Replaced(UUID id, boolean changed) {
+
 	}
 
 	@Override
-	public long countChanged(UUID divisionId, LocalDate from, LocalDate toExclusive) {
-		return queryCount(COUNT_CHANGED, tenant(), divisionId, OccurrenceStatus.ACTIVE, from, toExclusive);
+	public void supersede(List<UUID> ids) {
+		if (ids.isEmpty()) {
+			return;
+		}
+		List<Object> parameters = new ArrayList<>();
+		parameters.add(OccurrenceStatus.SUPERSEDED);
+		parameters.add(this.clock.instant());
+		parameters.add(tenant());
+		parameters.addAll(ids);
+		execute(SUPERSEDE.formatted(placeholders(ids.size())), parameters.toArray());
 	}
 
 	@Override
@@ -235,11 +241,25 @@ class JdbcOccurrenceStore extends JdbcSupport implements OccurrenceStore {
 	}
 
 	@Override
-	public Occurrence restore(UUID id, LectureSlot slot, UUID facultyId, UUID ticketId) {
+	public Occurrence restore(UUID id, LectureSlot slot, UUID facultyId, UUID ticketId, UUID previousTicketId) {
 		Occurrence current = require(id);
-		// If that is how the base timetable has it, no change is laid over the lecture.
-		boolean asTheBaseHasIt = slot.equals(current.baseSlot()) && facultyId.equals(current.facultyId());
-		return change(current, slot, facultyId, false, asTheBaseHasIt ? null : ticketId);
+		return change(current, slot, facultyId, false,
+				markerAfterRestore(current, slot, facultyId, ticketId, previousTicketId));
+	}
+
+	/**
+	 * Whose change a restored lecture carries: that of the ticket whose change it carried before. With none recorded, and the
+	 * lecture back as the base timetable has it, no change is laid over it. An extra lecture is never unmarked: its base
+	 * columns are only the slot it was created at, and without a ticket a new version would discard it silently.
+	 */
+	private static UUID markerAfterRestore(Occurrence current, LectureSlot slot, UUID facultyId, UUID ticketId,
+			UUID previousTicketId) {
+		if (previousTicketId != null) {
+			return previousTicketId;
+		}
+		boolean asTheBaseHasIt = current.entryId() != null && slot.equals(current.baseSlot())
+				&& facultyId.equals(current.facultyId());
+		return asTheBaseHasIt ? null : ticketId;
 	}
 
 	@Override

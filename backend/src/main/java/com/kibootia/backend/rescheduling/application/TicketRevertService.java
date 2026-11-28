@@ -34,7 +34,15 @@ import com.kibootia.backend.timetable.LectureView;
  * resolved. It is applied, or sent for review, like any other ticket.
  *
  * <p>Only the latest change to a lecture can be reverted: when another ticket has changed the lecture since, undoing this
- * one would undo that too. An extra lecture is not reverted; it is cancelled.
+ * one would undo that too. Once that later change is itself reverted, this one can be. An extra lecture is not reverted; it
+ * is cancelled.
+ *
+ * <p>A permanent change covers many weeks, so its revert restores the lectures that can still go back and leaves those that
+ * have started, whose original slot has passed, or that another ticket has changed since. It is refused only when none can
+ * go back. Every other kind of ticket is undone whole or not at all.
+ *
+ * <p>One revert stands in the way of another while it is under review, or while it is the caller's own draft or rejected
+ * revert. Somebody else's draft or rejected revert stops nobody; the first revert applied wins.
  */
 @Service
 public class TicketRevertService {
@@ -96,35 +104,39 @@ public class TicketRevertService {
 			throw ApiException.conflict(NOT_REVERTIBLE,
 					"A ticket of this kind cannot be reverted. To undo an extra lecture, cancel it.");
 		}
-		if (this.tickets.hasOpenRevert(id)) {
+		Instant now = this.clock.instant();
+		if (this.tickets.unfinishedReverts(id).stream().anyMatch((other) -> standsInTheWay(other, me, now))) {
 			throw ApiException.conflict(REVERT_EXISTS, "A revert of this ticket has already been raised.");
 		}
 
-		Instant now = this.clock.instant();
+		boolean mayRevertPartly = original.type() == TicketType.PERMANENT_CHANGE;
+		ApiException refusal = null;
 		List<NewTicket.Change> restores = new ArrayList<>();
 		List<LectureView> lectures = new ArrayList<>();
 		Instant expires = null;
 		for (TicketChange applied : this.tickets.changesOf(id)) {
-			LectureView lecture = this.calendar.lecture(applied.sourceOccurrenceId())
-				.orElseThrow(() -> ApiException.conflict(TicketService.LECTURE_NOT_FOUND,
-						"A lecture this ticket changed no longer exists."));
-			if (!id.equals(lecture.changedByTicketId())) {
-				throw ApiException.conflict(CHANGED_SINCE,
-						"Another ticket has changed the lecture since, so this one can no longer be reverted on its own.");
-			}
-			if (!lecture.startsAt().isAfter(now)) {
-				throw ApiException.conflict(TicketService.LECTURE_STARTED, "The lecture has started, so it can no longer be changed.");
+			LectureView lecture = this.calendar.lecture(applied.sourceOccurrenceId()).orElse(null);
+			ApiException problem = whyItCannotGoBack(id, applied, lecture, now);
+			if (problem != null) {
+				if (!mayRevertPartly) {
+					throw problem;
+				}
+				// If nothing can go back, prefer a more telling reason than that the first weeks have started.
+				if (refusal == null || TicketService.LECTURE_STARTED.equals(refusal.code())) {
+					refusal = problem;
+				}
+				continue;
 			}
 			LectureSlot back = applied.before();
-			Instant backStart = LocalDateTime.of(back.date(), back.startTime()).atZone(this.calendar.zone()).toInstant();
-			if (!backStart.isAfter(now)) {
-				throw ApiException.conflict(ORIGINAL_SLOT_PASSED, "The slot the lecture came from has passed, so it cannot go back.");
-			}
 			restores.add(new NewTicket.Change(ChangeOperation.RESTORE, lecture.id(), lecture.revision(), back, clean(reason),
 					applied.beforeFacultyId(), null, lecture.facultyId()));
 			lectures.add(lecture);
+			Instant backStart = startOf(back);
 			Instant first = lecture.startsAt().isBefore(backStart) ? lecture.startsAt() : backStart;
 			expires = (expires == null || first.isBefore(expires)) ? first : expires;
+		}
+		if (restores.isEmpty()) {
+			throw refusal;
 		}
 
 		LectureView lead = lectures.get(0);
@@ -137,6 +149,50 @@ public class TicketRevertService {
 			.withChange("type", TicketType.REVERT.name())
 			.withChange("reverts", id.toString()));
 		return this.support.checked(ticket, CheckTrigger.SUBMISSION);
+	}
+
+	/** What stops this lecture going back to where it was before the applied ticket, or null when nothing does. */
+	private ApiException whyItCannotGoBack(UUID ticketId, TicketChange applied, LectureView lecture, Instant now) {
+		if (lecture == null) {
+			return ApiException.conflict(TicketService.LECTURE_NOT_FOUND, "A lecture this ticket changed no longer exists.");
+		}
+		if (!ticketId.equals(lecture.changedByTicketId())) {
+			return ApiException.conflict(CHANGED_SINCE,
+					"Another ticket has changed the lecture since, so this one can no longer be reverted on its own.");
+		}
+		if (!lecture.startsAt().isAfter(now)) {
+			return ApiException.conflict(TicketService.LECTURE_STARTED,
+					"The lecture has started, so it can no longer be changed.");
+		}
+		if (!startOf(applied.before()).isAfter(now)) {
+			return ApiException.conflict(ORIGINAL_SLOT_PASSED, "The slot the lecture came from has passed, so it cannot go back.");
+		}
+		return null;
+	}
+
+	private Instant startOf(LectureSlot slot) {
+		return LocalDateTime.of(slot.date(), slot.startTime()).atZone(this.calendar.zone()).toInstant();
+	}
+
+	/**
+	 * Whether this unfinished revert stops the person raising another. One whose time has passed can never be applied. A draft
+	 * or a rejected revert is only its author's business: they can send, apply, withdraw or escalate it. A rejected one
+	 * cannot be edited, so once a lecture of it has changed it can never be applied either.
+	 */
+	private boolean standsInTheWay(Ticket revert, UUID me, Instant now) {
+		if (!now.isBefore(revert.expiresAt())) {
+			return false;
+		}
+		return switch (revert.status()) {
+			case IN_REVIEW -> true;
+			case DRAFT -> revert.authorUserId().equals(me);
+			case REJECTED -> revert.authorUserId().equals(me) && this.tickets.changesOf(revert.id())
+				.stream()
+				.allMatch((change) -> this.calendar.lecture(change.sourceOccurrenceId())
+					.map((lecture) -> lecture.revision() == change.sourceRevision())
+					.orElse(false));
+			default -> false;
+		};
 	}
 
 	private static String clean(String text) {

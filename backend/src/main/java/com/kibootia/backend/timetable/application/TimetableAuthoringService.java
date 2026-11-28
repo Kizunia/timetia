@@ -235,14 +235,17 @@ public class TimetableAuthoringService {
 
 		// A change that has been applied is kept and re-checked, never discarded silently (timetable version changes). Carrying
 		// changes over to a new version is not built yet, so a version that would replace a changed lecture is refused.
-		long changed = this.occurrences.countChanged(version.divisionId(), from, toExclusive);
-		if (changed > 0) {
-			throw ApiException.conflict(CHANGES_WOULD_BE_LOST, changed + " lecture(s) this version would replace have an applied "
-					+ "change, which would be lost. Revert those changes first, or start the version after them.");
+		// The lectures are locked as they are counted, so a ticket cannot change one between the count and the replacement.
+		OccurrenceStore.Replaceable replaceable = this.occurrences.lockReplaceable(version.divisionId(), from, toExclusive);
+		if (replaceable.changed() > 0) {
+			throw ApiException.conflict(CHANGES_WOULD_BE_LOST, replaceable.changed()
+					+ " lecture(s) this version would replace have an applied change or are extra lectures, which would be "
+					+ "lost. Revert those changes or cancel the extra lectures first, or start the version after them.");
 		}
 
 		List<NewOccurrence> generated = generate(version, entries, assignments, from, to);
-		List<UUID> replaced = this.occurrences.supersede(version.divisionId(), from, toExclusive);
+		List<UUID> replaced = replaceable.ids();
+		this.occurrences.supersede(replaced);
 		this.claims.deleteOf(replaced);
 		List<Set<ClaimKey>> needed = generated.stream().map((lecture) -> claimsOf(lecture, assignments)).toList();
 		rejectWhatOtherLecturesHold(needed);

@@ -109,10 +109,11 @@ class JdbcTicketStore extends JdbcSupport implements TicketStore {
 			WHERE t.tenant_id = ?%s
 			""";
 
-	// Is there a revert of this ticket that is not over? Its states are listed in the parameters.
-	private static final String COUNT_OPEN_REVERTS = """
-			SELECT COUNT(*) FROM timetable_change_ticket
-			WHERE tenant_id = ? AND reverts_ticket_id = ? AND status IN (?, ?)
+	// The reverts of a ticket that are not over. Their states are listed in the parameters.
+	private static final String UNFINISHED_REVERTS = "SELECT " + TICKET_COLUMNS + """
+			FROM timetable_change_ticket t
+			WHERE t.tenant_id = ? AND t.reverts_ticket_id = ? AND t.status IN (?, ?, ?)
+			ORDER BY t.id
 			""";
 
 	// The tickets under review that are about some lectures or want a slot on some dates. %s is the OR of those two tests.
@@ -183,9 +184,17 @@ class JdbcTicketStore extends JdbcSupport implements TicketStore {
 	private static final String RECORD_BEFORE = """
 			UPDATE ticket_change_item
 			SET before_faculty_id = ?, before_date = ?, before_start_time = ?, before_end_time = ?, before_mode = ?,
-			    before_room_id = ?, before_meeting_link = ?,
+			    before_room_id = ?, before_meeting_link = ?, before_changed_by_ticket_id = ?,
 			    version = version + 1, updated_at = ?, updated_by = ?
 			WHERE tenant_id = ? AND id = ? AND version = ?
+			""";
+
+	// The tickets whose change each lecture carried before this ticket changed it.
+	private static final String MARKERS_BEFORE = """
+			SELECT source_occurrence_id, before_changed_by_ticket_id
+			FROM ticket_change_item
+			WHERE tenant_id = ? AND ticket_id = ? AND source_occurrence_id IS NOT NULL
+			  AND before_changed_by_ticket_id IS NOT NULL
 			""";
 
 	private static final String RECORD_CREATED = """
@@ -427,8 +436,15 @@ class JdbcTicketStore extends JdbcSupport implements TicketStore {
 	}
 
 	@Override
-	public boolean hasOpenRevert(UUID ticketId) {
-		return queryCount(COUNT_OPEN_REVERTS, tenant(), ticketId, TicketStatus.DRAFT, TicketStatus.IN_REVIEW) > 0;
+	public List<Ticket> unfinishedReverts(UUID ticketId) {
+		return queryList(UNFINISHED_REVERTS, JdbcTicketStore::toTicket, tenant(), ticketId, TicketStatus.DRAFT,
+				TicketStatus.IN_REVIEW, TicketStatus.REJECTED);
+	}
+
+	@Override
+	public List<Ticket> inReviewWithOperation(ChangeOperation operation) {
+		return queryList(IN_REVIEW_AFFECTED_BY.formatted("c.operation_type = ?"), JdbcTicketStore::toTicket, tenant(),
+				TicketStatus.IN_REVIEW, tenant(), operation);
 	}
 
 	@Override
@@ -519,16 +535,22 @@ class JdbcTicketStore extends JdbcSupport implements TicketStore {
 	}
 
 	@Override
-	public void recordBefore(UUID changeId, LectureSlot before, UUID beforeFacultyId) {
+	public void recordBefore(UUID changeId, LectureSlot before, UUID beforeFacultyId, UUID beforeTicketId) {
+		// A ticket is applied once, so this is written once.
 		StoredChange stored = queryOne(FIND_CHANGE, JdbcTicketStore::toStoredChange, tenant(), changeId).orElseThrow();
-		if (Objects.equals(stored.change().before(), before)
-				&& Objects.equals(stored.change().beforeFacultyId(), beforeFacultyId)) {
-			return;
-		}
 		int changed = execute(RECORD_BEFORE, beforeFacultyId, before.date(), before.startTime(), before.endTime(),
-				before.mode(), before.roomId(), before.meetingLink(), now(), actor(), tenant(), changeId,
+				before.mode(), before.roomId(), before.meetingLink(), beforeTicketId, now(), actor(), tenant(), changeId,
 				stored.version());
 		requireOneRow(changed, "TicketChange", changeId);
+	}
+
+	@Override
+	public Map<UUID, UUID> markersBefore(UUID ticketId) {
+		Map<UUID, UUID> markers = new LinkedHashMap<>();
+		queryList(MARKERS_BEFORE,
+				(row) -> markers.put(uuid(row, "source_occurrence_id"), uuid(row, "before_changed_by_ticket_id")),
+				tenant(), ticketId);
+		return markers;
 	}
 
 	@Override
