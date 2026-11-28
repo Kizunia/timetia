@@ -3,6 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { browserApi, unwrap } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/problem";
 import type { components } from "@/lib/api/schema.gen";
 
 type Schemas = components["schemas"];
@@ -112,6 +113,8 @@ export function useEditTicket(id: string) {
     mutationFn: async (body: Schemas["UpdateTicketRequest"]) =>
       unwrap(await browserApi().PUT("/api/v1/tickets/{id}", { params: { path: { id } }, body })),
     onSuccess: refresh,
+    // An edit made too late expires the ticket, so the page is out of date.
+    onError: (error) => (error instanceof ApiError && error.code === "rescheduling.ticket_expired" ? refresh() : undefined),
   });
 }
 
@@ -136,8 +139,10 @@ export function useSubmitTicket(id: string) {
 export function useReviewTicket(id: string) {
   const refresh = useRefreshTickets();
   return useMutation({
-    mutationFn: async (body: Schemas["ReviewRequest"]) =>
+    // `version` is in the server's request; the intersection can go once schema.gen.ts is generated again.
+    mutationFn: async (body: Schemas["ReviewRequest"] & { version?: number }) =>
       unwrap(await browserApi().POST("/api/v1/tickets/{id}/review", { params: { path: { id } }, body })),
+    // A refused answer (a stale or expired ticket) means the page is out of date, so it refreshes either way.
     onSettled: refresh,
   });
 }

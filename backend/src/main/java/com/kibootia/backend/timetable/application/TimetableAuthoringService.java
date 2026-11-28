@@ -31,6 +31,7 @@ import com.kibootia.backend.reference.AssignmentDetails;
 import com.kibootia.backend.reference.DivisionDetails;
 import com.kibootia.backend.reference.TermDetails;
 import com.kibootia.backend.timetable.LectureMode;
+import com.kibootia.backend.timetable.MeetingLinks;
 import com.kibootia.backend.timetable.LectureSlot;
 import com.kibootia.backend.timetable.domain.ClaimKey;
 import com.kibootia.backend.timetable.domain.ClaimKind;
@@ -348,8 +349,14 @@ public class TimetableAuthoringService {
 				errors.add(new ApiFieldError("meetingLink", "link_not_allowed", "Only an online lecture has a meeting link."));
 			}
 		}
-		else if (entry.roomId() != null) {
-			errors.add(new ApiFieldError("roomId", "room_not_allowed", "An online lecture has no room."));
+		else {
+			if (entry.roomId() != null) {
+				errors.add(new ApiFieldError("roomId", "room_not_allowed", "An online lecture has no room."));
+			}
+			if (entry.meetingLink() != null && !MeetingLinks.isWebLink(entry.meetingLink())) {
+				errors.add(new ApiFieldError("meetingLink", "invalid_link",
+						"A meeting link is a web address that starts with http:// or https://."));
+			}
 		}
 		requireValid(errors);
 		return assignment;

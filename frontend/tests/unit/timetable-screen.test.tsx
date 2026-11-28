@@ -231,6 +231,21 @@ describe("the timetable screen", () => {
     expect(stub.calls.some((call) => call.path === "/api/v1/timetable/live/l-1")).toBe(true);
   });
 
+  it("makes no link of a meeting link that is not a web address", async () => {
+    const user = userEvent.setup();
+    stubCampus({
+      live: () => json(page([lecture("l-1")])),
+      lecture: () => json(lecture("l-1", { mode: "ONLINE", roomCode: null, meetingLink: "javascript:alert(1)" })),
+    });
+    renderScreen(<TimetableScreen />, viewer());
+
+    await user.click(await screen.findByRole("button", { name: /^OOP/ }));
+
+    const sheet = await screen.findByRole("dialog");
+    expect(await within(sheet).findByText("OOP: Object-Oriented Programming")).toBeInTheDocument();
+    expect(within(sheet).queryByRole("link", { name: "Join the meeting" })).not.toBeInTheDocument();
+  });
+
   it("says so when the lecture cannot be loaded", async () => {
     const user = userEvent.setup();
     stubCampus({ live: () => json(page([lecture("l-1")])) });

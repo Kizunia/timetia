@@ -90,7 +90,8 @@ class TicketsController {
 
 	/**
 	 * The people the author may ask to review this ticket: the HODs of its department, the CR or BR of its class, and the
-	 * faculty it affects, each with the capacity to name when asking. Only the author may ask; the author is never listed.
+	 * faculty it affects, each with the capacity to name when asking. Only the author may ask. The author is listed only as the
+	 * HOD of a draft permanent change they may approve themselves.
 	 */
 	@GetMapping("/{id}/reviewer-candidates")
 	List<ReviewerCandidateResponse> reviewerCandidates(@PathVariable UUID id) {
@@ -116,7 +117,7 @@ class TicketsController {
 	 */
 	@PutMapping("/{id}")
 	TicketResponse edit(@PathVariable UUID id, @Valid @RequestBody UpdateTicketRequest request) {
-		return respond(this.tickets.edit(id, TicketMapper.toEdit(request)));
+		return answered(this.tickets.edit(id, TicketMapper.toEdit(request)));
 	}
 
 	/**
@@ -154,7 +155,7 @@ class TicketsController {
 	 */
 	@PostMapping("/{id}/review")
 	TicketResponse review(@PathVariable UUID id, @Valid @RequestBody ReviewRequest request) {
-		return answered(this.reviews.review(id, request.decision(), request.reason()));
+		return answered(this.reviews.review(id, request.decision(), request.reason(), request.version()));
 	}
 
 	/**

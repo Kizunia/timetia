@@ -125,8 +125,15 @@ class PermanentChangeApiIT extends ReschedulingApiTest {
 		String oop = lecture(this.theoryOop, "2026-07-06");
 		String ticket = raise(RAO_USER, permanent(oop, "2026-07-09"));
 		UUID hod = personWith("HOD", this.deptCse);
+		// Someone who is not a head of the department is not even asked in that capacity.
+		post(user(RAO_USER), "/api/v1/tickets/" + ticket + "/submit", reviewers(ROY_USER, "HOD", hod, "HOD"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors[*].code", hasItem("not_an_hod")));
+		// Someone who was one when asked, and no longer is when answering, cannot approve.
+		assign(ROY_USER, "HOD", this.deptCse);
 		post(user(RAO_USER), "/api/v1/tickets/" + ticket + "/submit", reviewers(ROY_USER, "HOD", hod, "HOD"))
 			.andExpect(status().isOk());
+		unassign(ROY_USER, "HOD", this.deptCse);
 
 		post(user(ROY_USER), "/api/v1/tickets/" + ticket + "/review", "{\"decision\":\"APPROVE\"}").andExpect(status().isForbidden());
 		post(user(hod), "/api/v1/tickets/" + ticket + "/review", "{\"decision\":\"ACKNOWLEDGE\"}").andExpect(status().isBadRequest())

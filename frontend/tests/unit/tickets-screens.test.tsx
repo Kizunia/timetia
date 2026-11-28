@@ -227,7 +227,7 @@ describe("reviewing", () => {
 
     await userEvent.type(screen.getByRole("textbox", { name: "Why do you reject it?" }), "Clashes with a test");
     await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
-    await waitFor(() => expect(stub.calls[0]?.body).toEqual({ decision: "REJECT", reason: "Clashes with a test" }));
+    await waitFor(() => expect(stub.calls[0]?.body).toEqual({ decision: "REJECT", reason: "Clashes with a test", version: 0 }));
   });
 
   it("offers no Acknowledge to the HOD of a permanent change", () => {

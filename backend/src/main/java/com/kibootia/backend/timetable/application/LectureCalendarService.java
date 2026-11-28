@@ -106,6 +106,16 @@ class LectureCalendarService implements LectureCalendar {
 	}
 
 	@Override
+	@Transactional(readOnly = true)
+	@NoAuthorization(CALLED_BY_AN_AUTHORIZED_MODULE)
+	public Optional<LocalDate> lastTermDay(UUID occurrenceId) {
+		return this.occurrences.find(occurrenceId)
+			.flatMap((occurrence) -> this.timetables.findVersion(occurrence.timetableVersionId()))
+			.flatMap((version) -> this.directory.term(version.termId()))
+			.map(TermDetails::endDate);
+	}
+
+	@Override
 	@NoAuthorization(CALLED_BY_AN_AUTHORIZED_MODULE)
 	public ZoneId zone() {
 		return this.properties.zone();

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { isWebLink } from "@/lib/links";
+
 /**
  * The form's own checks, for usability; the server's validation is authoritative and its messages are shown too. A zod object
  * that has a refinement cannot be extended, so the shape of the slot and the checks on it are kept apart and put together
@@ -21,12 +23,18 @@ interface SlotLike {
   endHour: number;
   mode: "IN_PERSON" | "ONLINE";
   roomId?: string;
+  meetingLink?: string;
 }
 
 /** Adds the checks that look at more than one field of a slot. */
 function slotChecks(slot: SlotLike, ctx: z.RefinementCtx) {
   if (slot.endHour <= slot.startHour) ctx.addIssue({ code: "custom", path: ["endHour"], message: "End must be after start" });
   if (slot.mode === "IN_PERSON" && !slot.roomId) ctx.addIssue({ code: "custom", path: ["roomId"], message: "Choose a room" });
+  // A link typed before switching to in person is not sent, so it is not checked.
+  const link = slot.mode === "ONLINE" ? slot.meetingLink?.trim() : undefined;
+  if (link && !isWebLink(link)) {
+    ctx.addIssue({ code: "custom", path: ["meetingLink"], message: "Use a web address that starts with http:// or https://" });
+  }
 }
 
 export const slotSchema = z.object(slotShape).superRefine(slotChecks);

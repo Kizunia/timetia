@@ -79,13 +79,14 @@ error code shown.
 | `SUBSTITUTE` | `lectureId`, `substituteFacultyId` | `target`, `otherLectureId`, `assignmentId` | one `REASSIGN_FACULTY` | `substituteFacultyId` → `required`, `same_faculty` (already teaches it), `unknown_faculty` |
 | `EXTRA` | `assignmentId`, `target` | `lectureId`, `substituteFacultyId` | one `CREATE_EXTRA` | assignment not the caller's (or their department's for an HOD) → 404 `rescheduling.assignment_not_found` |
 | `EXCHANGE` | `lectureId`, `otherLectureId` | `target`, `assignmentId`, `substituteFacultyId` | two `MOVE`s (each takes the other's date, start, room, mode; keeps its own length) | `otherLectureId` → `same_lecture`, `different_session`, `different_batch`, `same_faculty`, `too_long`; other lecture must be in the same division and visible to the author, else 404 `rescheduling.lecture_not_found` |
-| `PERMANENT_CHANGE` | `lectureId`, `target` | `otherLectureId`, `assignmentId` | one `MOVE` per remaining lecture of the same weekly entry, shifted by the same number of days; cancelled, already-changed and started ones are skipped | not a weekly lecture (an extra) → 409 `rescheduling.not_weekly` |
+| `PERMANENT_CHANGE` | `lectureId`, `target` | `otherLectureId`, `assignmentId` | one `MOVE` per remaining lecture of the same weekly entry, shifted by the same number of days; cancelled, already-changed and started ones are skipped, as are those that would land after the last day of the term | not a weekly lecture (an extra) → 409 `rescheduling.not_weekly`; `lectureId` → `moved_lecture` (the lecture raised on is no longer on its weekly date) |
 | `REVERT` | never sent to `POST /tickets`; created by `POST /tickets/{id}/revert` | | one `RESTORE` per change of the original | |
 
 Optional on all: `description` (≤ 1000 chars). `reason` ≤ 500 chars.
 
 **Target rules** (`validateTarget`): `target.roomId` → `room_required` (in person without room), `unknown_room`,
-`room_not_allowed` (online with room); `target.meetingLink` → `link_not_allowed` (in person with link); `target.endTime` →
+`room_not_allowed` (online with room); `target.meetingLink` → `link_not_allowed` (in person with link), `invalid_link` (not an
+absolute `http` or `https` address with a host; a timetable entry answers the same on `meetingLink`); `target.endTime` →
 `same_length` (a move keeps the lecture's length in hours; an extra lecture chooses its own); `target.date` →
 `in_the_past`; `target` → `no_change` (identical to where it is), `required`.
 
@@ -94,6 +95,12 @@ department on their behalf (`create-on-behalf` / `cancel-on-behalf`). When an HO
 `actingFacultyId` = the teacher. A lecture that is cancelled → 409 `rescheduling.lecture_cancelled`; one that has started
 → 409 `rescheduling.lecture_started`. A lecture the caller cannot see → 404 `rescheduling.lecture_not_found`; one they see
 but may not change (a colleague's, in a division they teach in) → 403.
+
+**The author keeps that right only while it holds.** Edit, send for review, escalate and apply ask for the same permission
+again, of the lecture as it is now (for an exchange the author's lecture, for an extra lecture the teaching assignment):
+a teacher a substitute has replaced, or a former HOD, gets 403 and can only withdraw. Applying without a review also needs
+the author to still teach it. A revert asks for the revert permission on the ticket it undoes. The last reviewer's answer
+does not apply a ticket whose author has lost the right: it stays `IN_REVIEW` with the answer recorded.
 
 **A ticket with conflicts is still created** (201) with `conflicted: true` and `conflicts[]`. It cannot be applied until
 the conflict is gone; it can be edited, sent for review, or withdrawn.
@@ -125,16 +132,18 @@ count. `version` is the optimistic-lock number an edit must send back.
 
 | Action | Endpoint | Server allows when | Result |
 |---|---|---|---|
-| Edit | `PUT /tickets/{id}` body: `description`, `target`, `reason`, `substituteFacultyId`, `reviewers?`, `version` | author; type not `REVERT`/`PERMANENT_CHANGE`; status `DRAFT`, `IN_REVIEW` or `REJECTED`; `version` current (else 409 `rescheduling.stale_ticket`). The whole plan is replaced: send the fields the type needs again. For `EXCHANGE` send only `description` + `version`. `reviewers` only while `IN_REVIEW`. | `REJECTED` → `DRAFT`, revision+1. `IN_REVIEW` with a changed plan: approvals cleared, reviewers told again. Conflicts re-checked. |
+| Edit | `PUT /tickets/{id}` body: `description`, `target`, `reason`, `substituteFacultyId`, `reviewers?`, `version` | author; type not `REVERT`/`PERMANENT_CHANGE`; status `DRAFT`, `IN_REVIEW` or `REJECTED`; `version` current (else 409 `rescheduling.stale_ticket`). The whole plan is replaced: send the fields the type needs again. For `EXCHANGE` send only `description` + `version`. `reviewers` only while `IN_REVIEW`. A `DRAFT` or `IN_REVIEW` ticket whose time has passed expires instead (409 `rescheduling.ticket_expired`). | `REJECTED` → `DRAFT`, revision+1. `IN_REVIEW` with a changed plan (the meeting link counts): approvals cleared, reviewers told again; otherwise only newly added reviewers are told. A changed plan or reason raises `version`. Conflicts re-checked. |
 | Apply | `POST /tickets/{id}/apply` | author, and: **DRAFT** → not `PERMANENT_CHANGE` (409 `rescheduling.needs_hod_approval`); `CANCEL`: may cancel the lecture (teacher or HOD); `REVERT`: author/affected faculty or HOD in scope; every other type needs `self-approve`, which only the **teacher of the lecture** holds, so an HOD acting on behalf gets 403 and must send it for review. **IN_REVIEW** → everyone asked has answered and none rejected (else 409 `rescheduling.reviews_pending`); a permanent change also needs an HOD-capacity approval. Other statuses → 409 `rescheduling.ticket_not_draft`. | `APPLIED` (`approvalPath` `SELF` or `REVIEWED`), or **409 `rescheduling.blocked_by_conflicts`** with `errors[]` (one per conflict, `field: "conflicts"`, `code` = conflict type in lower case, `message`), or 409 `rescheduling.ticket_expired`. |
-| Send for review | `POST /tickets/{id}/submit` body `{reviewers:[{userId, capacity}]}` | author; status `DRAFT`. Reviewers: at least one (`reviewers` → `required`), not the author (`reviewer_is_author`), must be able to sign in (`unknown_reviewer`), no duplicates (`duplicate_reviewer`); a permanent change needs one with capacity `HOD` (`hod_required`). | `IN_REVIEW` |
-| Review | `POST /tickets/{id}/review` body `{decision, reason?}` | caller has a `PENDING` review in the current revision and holds `review` (`reject` to reject) for the lecture; status `IN_REVIEW` (else 409 `rescheduling.ticket_not_in_review`); already answered → 409 `rescheduling.review_already_decided`. `REJECT` needs `reason` (`reason` → `required`). An HOD reviewer of a permanent change may not `ACKNOWLEDGE` (`decision` → `approval_required`). | One rejection → `REJECTED` at once. Last non-rejecting answer → applied automatically, unless a conflict stands: then it stays `IN_REVIEW`, `conflicted: true`, and the author applies later. |
-| Escalate | `POST /tickets/{id}/escalate` body `{hodUserId}` | author; status `REJECTED` (else 409 `rescheduling.ticket_not_rejected`) | `IN_REVIEW`, revision+1, one review (capacity `HOD`, `escalation: true`) |
+| Send for review | `POST /tickets/{id}/submit` body `{reviewers:[{userId, capacity}]}` | author; status `DRAFT`. Reviewers: at least one (`reviewers` → `required`), not the author (`reviewer_is_author`), must be able to sign in (`unknown_reviewer`), each person once whatever the capacity (`duplicate_reviewer`), capacity `HOD` only for an HOD of the department or a Super HOD (`not_an_hod`); a permanent change needs one with capacity `HOD` (`hod_required`). | `IN_REVIEW` |
+| Review | `POST /tickets/{id}/review` body `{decision, reason?, version?}`; a `version` that is not the ticket's → 409 `rescheduling.stale_ticket` | caller has a `PENDING` review in the current revision and holds `review` (`reject` to reject) for the lecture; status `IN_REVIEW` (else 409 `rescheduling.ticket_not_in_review`); already answered → 409 `rescheduling.review_already_decided`. `REJECT` needs `reason` (`reason` → `required`). An HOD reviewer of a permanent change may not `ACKNOWLEDGE` (`decision` → `approval_required`). | One rejection → `REJECTED` at once. Last non-rejecting answer → applied automatically, unless a conflict stands: then it stays `IN_REVIEW`, `conflicted: true`, and the author applies later. |
+| Escalate | `POST /tickets/{id}/escalate` body `{hodUserId}` | author; status `REJECTED` (else 409 `rescheduling.ticket_not_rejected`); `hodUserId` → `not_an_hod`; after the ticket's time has passed → 409 `rescheduling.lecture_started`, nothing changes. A revert of a cancellation may be sent and escalated | `IN_REVIEW`, revision+1, one review (capacity `HOD`, `escalation: true`) |
 | Withdraw | `POST /tickets/{id}/withdraw` | author; status `DRAFT` or `IN_REVIEW` | `WITHDRAWN` |
 | Revert | `POST /tickets/{id}/revert` body `{reason?}` | status `APPLIED` (else 409 `rescheduling.ticket_not_applied`); type `RESCHEDULE`, `CANCEL`, `SUBSTITUTE`, `EXCHANGE` or `PERMANENT_CHANGE` (else 409 `rescheduling.not_revertible`, an extra lecture is cancelled instead); caller is the author or an affected faculty member (`revert`, not for a permanent change) or an HOD in scope (`revert-in-scope`); no revert of it is in review, and the caller has no draft revert, or still applicable rejected revert, of their own (409 `rescheduling.revert_exists`; other people's drafts and rejected reverts do not count, nor does a revert past its `expiresAt`; the first revert applied wins); no later ticket changed the lecture (409 `rescheduling.lecture_changed_since`; reverting that later ticket makes this one revertible again); lecture not started; original slot not passed (409 `rescheduling.original_slot_passed`). A `PERMANENT_CHANGE` is reverted in part: lectures that fail one of the last three checks are left out, and the request is refused only when none is left. | **201 with a new `REVERT` ticket in `DRAFT`** (`revertsTicketId` set). Apply it like any ticket; then the original becomes `REVERTED` with `revertedByTicketId`. |
 
 Reviewer capacities (`ReviewerCapacity`): `HOD`, `CR`, `BR`, `AFFECTED_FACULTY`, `OTHER_FACULTY`. The capacity is a label;
-what the person may do comes from their role. Asking someone who cannot review leaves the ticket waiting.
+what the person may do comes from their role, except that `HOD` is accepted only for a head of the department. Asking someone
+who cannot review leaves the ticket waiting. The reviewer candidates leave the author out, except as the `HOD` of a draft
+permanent change they may approve themselves.
 
 ### 3.4 Which buttons to show: the spec of `availableActions(ticket, me)`
 
@@ -245,6 +254,9 @@ export const DAY_LABEL = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Fri
 ```
 
 ## 7. Problem codes and the words to show
+
+**Field error codes added in Phase 4** (shown with the server's own sentence): `invalid_link`, `not_an_hod`,
+`moved_lecture`.
 
 **Field error codes added in Phase 2** (shown with the server's own sentence, so they need no entry below):
 `GET /timetable/free-rooms` answers 400 `platform.validation_failed` with field `date` code `sunday` for a Sunday (and, from

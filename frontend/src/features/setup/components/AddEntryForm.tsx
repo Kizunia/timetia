@@ -32,7 +32,7 @@ export function AddEntryForm({ versionId, assignments, rooms }: { versionId: str
   const [link, setLink] = useState("");
 
   const problems = add.error instanceof ApiError ? fieldErrors(add.error.problem) : {};
-  const placed = ["assignmentId", "dayOfWeek", "startTime", "endTime", "roomId"].some((field) => problems[field]);
+  const placed = ["assignmentId", "dayOfWeek", "startTime", "endTime", "roomId", "meetingLink"].some((field) => problems[field]);
   const inPerson = mode === "IN_PERSON";
   const ready = assignmentId && Number(end) > Number(start) && (!inPerson || roomId);
 
@@ -86,7 +86,20 @@ export function AddEntryForm({ versionId, assignments, rooms }: { versionId: str
         ) : (
           <div className="grid gap-2">
             <Label htmlFor="entry-link">Meeting link (optional)</Label>
-            <Input id="entry-link" type="url" value={link} maxLength={500} onChange={(event) => setLink(event.target.value)} />
+            <Input
+              id="entry-link"
+              type="url"
+              value={link}
+              maxLength={500}
+              aria-invalid={problems.meetingLink ? true : undefined}
+              aria-describedby={problems.meetingLink ? "entry-link-error" : undefined}
+              onChange={(event) => setLink(event.target.value)}
+            />
+            {problems.meetingLink && (
+              <p id="entry-link-error" role="alert" className="text-sm text-destructive">
+                {problems.meetingLink.message}
+              </p>
+            )}
           </div>
         )}
         <div className="sm:col-span-2">

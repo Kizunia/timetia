@@ -39,10 +39,19 @@ class TicketNotices {
 	/** Publishes the event for the ticket as it is now, done by the signed-in person. */
 	void publish(Kind kind, Ticket ticket) {
 		TicketFacts facts = this.support.facts(ticket);
+		publish(kind, ticket, facts, facts.requestedReviewerUserIds());
+	}
+
+	/** Asks only these people, who were added to a ticket already under review; those asked before are not told again. */
+	void publishReviewRequested(Ticket ticket, Set<UUID> added) {
+		publish(Kind.REVIEW_REQUESTED, ticket, this.support.facts(ticket), added);
+	}
+
+	private void publish(Kind kind, Ticket ticket, TicketFacts facts, Set<UUID> reviewers) {
 		Set<UUID> faculty = new HashSet<>(facts.teachingFacultyUserIds());
 		faculty.addAll(facts.affectedFacultyUserIds());
 		this.events.publishEvent(new TicketChanged(ticket.id(), kind, this.authorization.currentUserId(),
-				ticket.authorUserId(), facts.requestedReviewerUserIds(), Set.copyOf(faculty), facts.departmentId(),
+				ticket.authorUserId(), Set.copyOf(reviewers), Set.copyOf(faculty), facts.departmentId(),
 				facts.divisionId(), facts.batchIds(), facts.sessionType(), this.eventContexts.capture()));
 	}
 

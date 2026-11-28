@@ -18,6 +18,7 @@ import com.kibootia.backend.platform.errors.ProblemCodes;
 import com.kibootia.backend.rescheduling.application.Progress.Outcome;
 import com.kibootia.backend.rescheduling.TicketChanged;
 import com.kibootia.backend.rescheduling.domain.ApprovalPath;
+import com.kibootia.backend.rescheduling.domain.ChangeOperation;
 import com.kibootia.backend.rescheduling.domain.ReviewStatus;
 import com.kibootia.backend.rescheduling.domain.ReviewerCapacity;
 import com.kibootia.backend.rescheduling.domain.Reviews;
@@ -105,10 +106,11 @@ public class TicketReviewService {
 		if (ticket.status() != TicketStatus.DRAFT) {
 			throw ApiException.conflict(TicketService.NOT_A_DRAFT, "Only a draft can be sent for review.");
 		}
+		this.support.requireAuthorMayStillRaise(ticket);
 		boolean permanent = ticket.type() == TicketType.PERMANENT_CHANGE;
 		// An HOD who raises a permanent change for their department approves it themselves; anyone else asks an HOD.
 		boolean authorIsHod = permanent && this.authorization.can(AcademicPermissions.TICKETS_APPROVE_PERMANENT, facts);
-		List<NewReview> asked = this.support.validatedReviewers(ticket.authorUserId(), reviewers, authorIsHod);
+		List<NewReview> asked = this.support.validatedReviewers(ticket, reviewers, authorIsHod, "reviewers");
 		if (permanent && asked.stream().noneMatch((review) -> review.capacity() == ReviewerCapacity.HOD)) {
 			throw invalid("reviewers", "hod_required", "A permanent change needs an HOD among the people asked.");
 		}
@@ -128,12 +130,16 @@ public class TicketReviewService {
 
 	/**
 	 * A requested reviewer answers. An approval or an acknowledgement may complete the review, in which case the ticket is
-	 * applied in the same transaction, unless something is in the way, when it stays under review, flagged. A rejection needs a
-	 * reason and rejects the ticket at once.
+	 * applied in the same transaction, unless something is in the way, when it stays under review, flagged. It also stays
+	 * under review when its author could no longer raise it, which the answer of a reviewer does not make up for. A rejection
+	 * needs a reason and rejects the ticket at once. The ticket is held while an answer is recorded, so of two last answers
+	 * given at once the second sees the first.
+	 *
+	 * @param expectedVersion the version of the ticket the reviewer read, or null not to ask
 	 */
 	@Transactional
-	public Progress review(UUID id, Decision decision, String reason) {
-		Ticket ticket = this.support.load(id);
+	public Progress review(UUID id, Decision decision, String reason, Long expectedVersion) {
+		Ticket ticket = this.support.loadForUpdate(id);
 		TicketFacts facts = this.support.facts(ticket);
 		this.support.requireSeen(facts);
 		boolean rejecting = decision == Decision.REJECT;
@@ -141,6 +147,9 @@ public class TicketReviewService {
 		if (ticket.status() != TicketStatus.IN_REVIEW) {
 			throw ApiException.conflict(NOT_IN_REVIEW, "The ticket is " + ticket.status().name().toLowerCase().replace('_', ' ')
 					+ ", not under review.");
+		}
+		if (expectedVersion != null && ticket.version() != expectedVersion) {
+			throw ApiException.conflict(TicketService.STALE_TICKET, "The ticket was changed after you read it. Read it again.");
 		}
 		if (rejecting && (reason == null || reason.isBlank())) {
 			throw invalid("reason", "required", "A rejection says why.");
@@ -181,7 +190,8 @@ public class TicketReviewService {
 		if (decision == Decision.APPROVE) {
 			this.notices.publish(TicketChanged.Kind.REVIEW_APPROVED, ticket);
 		}
-		return this.support.approvedToApply(ticket) ? this.applier.applyNow(ticket, ApprovalPath.REVIEWED)
+		return (this.support.approvedToApply(ticket) && this.support.authorMayStillRaise(ticket))
+				? this.applier.applyNow(ticket, ApprovalPath.REVIEWED)
 				: new Progress(Outcome.DONE, this.support.detail(ticket));
 	}
 
@@ -198,10 +208,13 @@ public class TicketReviewService {
 		if (ticket.status() != TicketStatus.REJECTED) {
 			throw ApiException.conflict(NOT_REJECTED, "Only a rejected ticket can be taken to the HOD.");
 		}
-		List<NewReview> hod = this.support.validatedReviewers(ticket.authorUserId(),
-				List.of(new ReviewerRequest(hodUserId, ReviewerCapacity.HOD)));
+		this.support.requireAuthorMayStillRaise(ticket);
+		List<NewReview> hod = this.support.validatedReviewers(ticket,
+				List.of(new ReviewerRequest(hodUserId, ReviewerCapacity.HOD)), false, "hodUserId");
+		// A rejected ticket does not expire, so a late escalation is only refused.
 		if (this.applier.due(ticket)) {
-			return this.applier.expire(ticket);
+			throw ApiException.conflict(TicketService.LECTURE_STARTED,
+					"The lecture has started, so the ticket can no longer be sent again.");
 		}
 		requireLectureChangeable(ticket);
 		TicketReview rejection = this.support.currentReviews(ticket)
@@ -219,7 +232,10 @@ public class TicketReviewService {
 		return new Progress(Outcome.DONE, this.support.detail(escalated));
 	}
 
-	/** A ticket cannot go back under review for a lecture that is gone, cancelled or has started. */
+	/**
+	 * A ticket cannot go back under review for a lecture that is gone, cancelled or has started. A restore is the exception to
+	 * the second: it is how a cancelled lecture comes back.
+	 */
 	private void requireLectureChangeable(Ticket ticket) {
 		for (TicketChange change : this.tickets.changesOf(ticket.id())) {
 			if (change.sourceOccurrenceId() == null) {
@@ -228,7 +244,12 @@ public class TicketReviewService {
 			LectureView lecture = this.calendar.lecture(change.sourceOccurrenceId())
 				.orElseThrow(() -> ApiException.conflict(TicketService.LECTURE_NOT_FOUND,
 						"A lecture this ticket concerns no longer exists."));
-			this.support.requireChangeable(lecture);
+			if (change.operation() == ChangeOperation.RESTORE) {
+				this.support.requireNotStarted(lecture);
+			}
+			else {
+				this.support.requireChangeable(lecture);
+			}
 		}
 	}
 
