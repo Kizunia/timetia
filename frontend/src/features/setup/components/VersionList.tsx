@@ -6,6 +6,17 @@ import { toast } from "sonner";
 
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { Pager } from "@/components/Pager";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -110,9 +121,26 @@ export function VersionList() {
                       <Link href={`/admin/timetables?version=${version.id}`}>Open</Link>
                     </Button>
                     {version.status === "DRAFT" && (
-                      <Button variant="ghost" size="sm" disabled={remove.isPending} onClick={() => void deleteDraft(version.id)}>
-                        Delete draft
-                      </Button>
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button variant="ghost" size="sm" disabled={remove.isPending}>
+                            Delete draft
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Delete this draft?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              The draft for {codeIn(divisions.data, version.divisionId)} from {formatDay(version.effectiveFrom)}{" "}
+                              and its lectures are removed. This cannot be undone.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Keep it</AlertDialogCancel>
+                            <AlertDialogAction onClick={() => void deleteDraft(version.id)}>Delete</AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
                     )}
                   </TableCell>
                 </TableRow>

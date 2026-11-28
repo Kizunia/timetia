@@ -83,7 +83,10 @@ export function useFreeRooms(params: FreeRoomParams | null) {
   });
 }
 
-/** Everything a ticket action can change: lists, the ticket, the live timetable, free rooms, notifications, the audit log. */
+/**
+ * Everything a ticket action can change: lists, the ticket, the live timetable, free rooms, notifications, the audit log. An
+ * action on an existing ticket refreshes when it settles, because a refusal often means the page is out of date.
+ */
 function useRefreshTickets() {
   const client = useQueryClient();
   return () =>
@@ -126,7 +129,7 @@ export function useSubmitTicket(id: string) {
   return useMutation({
     mutationFn: async (body: Schemas["SubmitTicketRequest"]) =>
       unwrap(await browserApi().POST("/api/v1/tickets/{id}/submit", { params: { path: { id } }, body })),
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }
 
@@ -135,7 +138,7 @@ export function useReviewTicket(id: string) {
   return useMutation({
     mutationFn: async (body: Schemas["ReviewRequest"]) =>
       unwrap(await browserApi().POST("/api/v1/tickets/{id}/review", { params: { path: { id } }, body })),
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }
 
@@ -144,7 +147,7 @@ export function useEscalateTicket(id: string) {
   return useMutation({
     mutationFn: async (body: Schemas["EscalateRequest"]) =>
       unwrap(await browserApi().POST("/api/v1/tickets/{id}/escalate", { params: { path: { id } }, body })),
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }
 
@@ -152,7 +155,7 @@ export function useWithdrawTicket(id: string) {
   const refresh = useRefreshTickets();
   return useMutation({
     mutationFn: async () => unwrap(await browserApi().POST("/api/v1/tickets/{id}/withdraw", { params: { path: { id } } })),
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }
 
@@ -162,6 +165,6 @@ export function useRevertTicket(id: string) {
   return useMutation({
     mutationFn: async (body: Schemas["RevertRequest"]) =>
       unwrap(await browserApi().POST("/api/v1/tickets/{id}/revert", { params: { path: { id } }, body })),
-    onSuccess: refresh,
+    onSettled: refresh,
   });
 }

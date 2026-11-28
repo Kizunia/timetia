@@ -24,7 +24,7 @@ function ReviewTable({ reviews, caption }: { reviews: readonly Review[]; caption
               {REVIEW_STATUS_LABEL[review.status]}
               {review.escalation && " (escalated)"}
             </TableCell>
-            <TableCell>{review.reason ?? ""}</TableCell>
+            <TableCell className="min-w-40 break-words whitespace-normal">{review.reason ?? ""}</TableCell>
             <TableCell>{review.decidedAt ? new Date(review.decidedAt).toLocaleString() : ""}</TableCell>
           </TableRow>
         ))}

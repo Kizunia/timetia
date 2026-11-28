@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -33,7 +33,8 @@ function FieldError({ message }: { message?: string }) {
 
 /**
  * Opens an issue for the class the person represents: a theory issue for a division, a lab or tutorial issue for a batch.
- * The places offered are those the person holds a role in, when they hold any; the server decides what is allowed.
+ * A class representative is offered theory for their divisions, a batch representative lab and tutorial for their batches.
+ * Someone who is neither is offered the places they hold a role in, when they hold any; the server decides what is allowed.
  */
 export function OpenIssueDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
@@ -54,8 +55,23 @@ export function OpenIssueDialog({ onClose }: { onClose: () => void }) {
     name: ["sessionType", "divisionId", "batchId", "mentionedFacultyIds"],
   });
 
+  const represented: IssueValues["sessionType"][] = [
+    ...(places.representedDivisionIds.length > 0 ? (["THEORY"] as const) : []),
+    ...(places.representedBatchIds.length > 0 ? (["LAB", "TUTORIAL"] as const) : []),
+  ];
+  const representative = represented.length > 0;
+  const sessionTypes = Object.entries(SESSION_LABEL).filter(
+    ([value]) => !representative || represented.includes(value as IssueValues["sessionType"]),
+  );
+  // The roles arrive after the dialog opens; a type they do not allow gives way to the first one they do.
+  const replacement = representative && !represented.includes(sessionType) ? represented[0] : undefined;
+  useEffect(() => {
+    if (replacement) form.setValue("sessionType", replacement);
+  }, [replacement, form]);
+
   const theory = sessionType === "THEORY";
-  const mine = theory ? places.divisionIds : places.batchIds;
+  const held = theory ? places.divisionIds : places.batchIds;
+  const mine = representative ? (theory ? places.representedDivisionIds : places.representedBatchIds) : held;
   const all: { id: string; code: string }[] = (theory ? divisions.data : batches.data) ?? [];
   const options = mine.length > 0 ? all.filter((place) => mine.includes(place.id)) : all;
 
@@ -104,7 +120,7 @@ export function OpenIssueDialog({ onClose }: { onClose: () => void }) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {Object.entries(SESSION_LABEL).map(([value, label]) => (
+                  {sessionTypes.map(([value, label]) => (
                     <SelectItem key={value} value={value}>
                       {label}
                     </SelectItem>

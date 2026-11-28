@@ -52,6 +52,7 @@ export function EditTicketDialog({ ticket, open, onOpenChange }: { ticket: Ticke
         </DialogHeader>
         <TicketForm
           kind={kind}
+          editing
           descriptionOnly={ticket.type === "EXCHANGE"}
           context={{
             sessionType: ticket.sessionType,

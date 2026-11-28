@@ -27,8 +27,9 @@ export interface TicketHandlers {
 
 /**
  * Exactly the buttons the person may use on this ticket, the main one filled and the rest outlined. Which buttons is worked
- * out from the ticket (see `availableActions`), and the server has the last word. Apply stays visible but disabled while a
- * conflict stands, so the person sees why.
+ * out from the ticket (see `availableActions`), and the server has the last word. While a conflict stands the person is told
+ * so. Under review Apply is then disabled, because the server checks such a ticket again by itself; on a draft it stays
+ * enabled, because only applying or editing checks a draft again.
  */
 export function ActionBar({
   ticket,
@@ -56,8 +57,8 @@ export function ActionBar({
       {actions.apply && (
         <Button
           variant={variant("apply")}
-          disabled={busy || ticket.conflicted}
-          title={ticket.conflicted ? "Resolve the conflicts first" : undefined}
+          disabled={busy || (ticket.conflicted && ticket.status !== "DRAFT")}
+          aria-describedby={ticket.conflicted ? "apply-hint" : undefined}
           onClick={handlers.onApply}
         >
           Apply
@@ -103,6 +104,13 @@ export function ActionBar({
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+      )}
+      {actions.apply && ticket.conflicted && (
+        <p id="apply-hint" className="w-full text-sm text-muted-foreground">
+          {ticket.status === "DRAFT"
+            ? "The last check found a conflict. Apply checks again, and changes nothing if it is still there."
+            : "Resolve the conflicts first."}
+        </p>
       )}
     </div>
   );

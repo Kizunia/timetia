@@ -116,6 +116,19 @@ describe("the notifications screen", () => {
     await waitFor(() => expect(stub.calls.some((call) => call.path === "/api/v1/notifications/read-all")).toBe(true));
   });
 
+  it("reads the list again when the unread count changes", async () => {
+    const stub = api(1);
+    const { client } = renderScreen(<NotificationsScreen />);
+    await screen.findByRole("link", { name: "A reschedule was applied" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Mark all read" })).toBeEnabled());
+    const lists = () => stub.calls.filter((call) => call.path === "/api/v1/notifications").length;
+    const before = lists();
+
+    client.setQueryData(["unread"], 2);
+
+    await waitFor(() => expect(lists()).toBeGreaterThan(before));
+  });
+
   it("offers nothing to mark when everything is read", async () => {
     api(0, []);
     renderScreen(<NotificationsScreen />);
