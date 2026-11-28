@@ -156,7 +156,8 @@ class LectureCalendarService implements LectureCalendar {
 				this.occurrences.reassign(occurrence.id(), change.facultyId(), ticketId);
 			}
 			else if (change.isRestore()) {
-				this.occurrences.restore(occurrence.id(), change.target(), change.facultyId(), ticketId);
+				this.occurrences.restore(occurrence.id(), change.target(), change.facultyId(), ticketId,
+						change.previousTicketId());
 			}
 			else {
 				this.occurrences.move(occurrence.id(), change.target(), ticketId);

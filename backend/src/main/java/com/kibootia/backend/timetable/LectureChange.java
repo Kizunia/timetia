@@ -13,28 +13,37 @@ import java.util.UUID;
  * several changes made together can be told apart; it is never stored, and the conflicts reported for it name no lecture.
  */
 public record LectureChange(UUID occurrenceId, long expectedRevision, LectureSlot target, UUID facultyId, UUID assignmentId,
-		boolean restoring) {
+		boolean restoring, UUID previousTicketId) {
 
 	public static LectureChange move(UUID occurrenceId, long expectedRevision, LectureSlot target) {
-		return new LectureChange(occurrenceId, expectedRevision, target, null, null, false);
+		return new LectureChange(occurrenceId, expectedRevision, target, null, null, false, null);
 	}
 
 	public static LectureChange cancel(UUID occurrenceId, long expectedRevision) {
-		return new LectureChange(occurrenceId, expectedRevision, null, null, null, false);
+		return new LectureChange(occurrenceId, expectedRevision, null, null, null, false, null);
 	}
 
 	public static LectureChange reassign(UUID occurrenceId, long expectedRevision, UUID facultyId) {
-		return new LectureChange(occurrenceId, expectedRevision, null, facultyId, null, false);
+		return new LectureChange(occurrenceId, expectedRevision, null, facultyId, null, false, null);
 	}
 
 	/** A new lecture of the teaching assignment at the slot. */
 	public static LectureChange create(UUID assignmentId, LectureSlot target) {
-		return new LectureChange(UUID.randomUUID(), 0, target, null, assignmentId, false);
+		return new LectureChange(UUID.randomUUID(), 0, target, null, assignmentId, false, null);
 	}
 
 	/** The lecture back at the slot, taught by the faculty member, whether or not a change cancelled it. */
 	public static LectureChange restore(UUID occurrenceId, long expectedRevision, LectureSlot target, UUID facultyId) {
-		return new LectureChange(occurrenceId, expectedRevision, target, facultyId, null, true);
+		return new LectureChange(occurrenceId, expectedRevision, target, facultyId, null, true, null);
+	}
+
+	/**
+	 * A restore that also puts back the ticket whose change the lecture carried before the one being undone, or null when it
+	 * carried none, so that the earlier change can be undone in turn.
+	 */
+	public LectureChange puttingBack(UUID ticketId) {
+		return new LectureChange(this.occurrenceId, this.expectedRevision, this.target, this.facultyId, this.assignmentId,
+				this.restoring, ticketId);
 	}
 
 	public boolean isCreate() {

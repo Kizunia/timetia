@@ -276,7 +276,8 @@ Columns: `ticket_id NOT NULL`, `item_no INT NOT NULL DEFAULT 1`, `operation_type
 `source_occurrence_id NULL`, `source_revision BIGINT NOT NULL`, `reason VARCHAR(500) NULL`, `teaching_assignment_id NULL`,
 `created_occurrence_id NULL`, `faculty_id NULL`, the plan `target_date`, `target_start_time`, `target_end_time`, `target_mode`, `target_room_id`,
 `target_meeting_link`, `target_faculty_id` (all NULL), and the undo record `before_date`, `before_start_time`, `before_end_time`, `before_mode`,
-`before_room_id`, `before_meeting_link`, `before_faculty_id` (all NULL, filled when applied).
+`before_room_id`, `before_meeting_link`, `before_faculty_id` (all NULL, filled when applied), and `before_changed_by_ticket_id`
+(the ticket whose change the lecture carried before, so a revert can put it back; NULL when it carried none).
 PK `id`. Unique `uq_ticket_change_item_no (tenant_id, ticket_id, item_no)`. Indexes `ticket_change_by_ticket_idx (tenant_id, ticket_id)`,
 `ticket_change_by_lecture_idx (tenant_id, source_occurrence_id)`, `ticket_change_by_created_idx (tenant_id, created_occurrence_id)`,
 `ticket_change_by_faculty_idx (tenant_id, faculty_id)`.
@@ -377,7 +378,7 @@ No lock is held while the user thinks; the cost is a possible retry. Full discus
 - **Base timetable** (`timetable_version` + `timetable_entry`): the weekly pattern, "DBMS, Monday 10:00 to 11:00, room C101". Small, edited as a draft.
 - **Occurrences** (`lecture_occurrence`): when a version is **published**, `TimetableAuthoringService.publish` **materialises** one row for every date from `effective_from` to the end of the term (or the day before the next published version). For illustration (numbers invented, not from the data): 16 weeks x 20 weekly slots would be about 320 rows per division.
 - **Why materialise:** a ticket changes *one* date ("cancel next Monday's lecture"); a pure weekly pattern has nowhere to store an exception for one date. Dated rows give every date its own identity, state, version number and claims. Reads (the live timetable, free rooms) become plain indexed range queries on dates instead of calendar arithmetic on a pattern. **Cost:** more rows, and publishing writes them all (done in one transaction). Tables grow by `lectures x weeks`.
-- **Base columns vs effective columns:** the base columns (`occurrence_date`, `start_time`, `end_time`, `room_id`, `mode`, `meeting_link`, `faculty_id`) are written once and **never updated**. The `effective_*` columns start equal and are what changes (`UPDATE ... SET effective_date = ?, ...` in `JdbcOccurrenceStore.CHANGE`). Why keep both: (1) the published timetable stays as published, which is what a **revert** (`RESTORE`) and "as published" status need; (2) the UI can show "moved from X to Y"; (3) a later version can find which lectures it replaces by their **base** date (`ACTIVE_IDS_BETWEEN`), no matter where tickets have moved them.
+- **Base columns vs effective columns:** the base columns (`occurrence_date`, `start_time`, `end_time`, `room_id`, `mode`, `meeting_link`, `faculty_id`) are written once and **never updated**. The `effective_*` columns start equal and are what changes (`UPDATE ... SET effective_date = ?, ...` in `JdbcOccurrenceStore.CHANGE`). Why keep both: (1) the published timetable stays as published, which is what a **revert** (`RESTORE`) and "as published" status need; (2) the UI can show "moved from X to Y"; (3) a later version can find which lectures it replaces by their **base** date (`LOCK_ACTIVE_BETWEEN`), no matter where tickets have moved them.
   The old single column index set was therefore replaced (V1600 dropped the indexes on `occurrence_date` and recreated them on `effective_date`; `lecture_occurrence_by_base_idx` serves the base-date queries). Lists and filters read the effective date.
 - **Why `SUPERSEDED` and not delete:** when a new version starts earlier, the lectures it replaces are set to `record_status = 'SUPERSEDED'` and their claims released, keeping history.
 
@@ -437,7 +438,7 @@ All indexes are B-trees. Guidelines used: **tenant first** (equality), then the 
 | `lecture_occurrence_by_division_idx (tenant, division_id, record_status, effective_date)` | Live timetable filtered by division (the most common student view). |
 | `lecture_occurrence_by_faculty_idx (tenant, effective_faculty_id, record_status, effective_date)` | A teacher's own timetable. |
 | `lecture_occurrence_by_date_idx (tenant, record_status, effective_date)` | Date range with no other filter, and the count query. |
-| `lecture_occurrence_by_base_idx (tenant, division_id, record_status, occurrence_date)` | `ACTIVE_IDS_BETWEEN` and `COUNT_CHANGED` when publishing. |
+| `lecture_occurrence_by_base_idx (tenant, division_id, record_status, occurrence_date)` | `LOCK_ACTIVE_BETWEEN` when publishing. |
 | `uq_lecture_occurrence_entry_date (tenant, timetable_entry_id, occurrence_date)` | `OF_ENTRY_FROM` (the series of a weekly entry); also guarantees no duplicate lecture. |
 | `ticket_by_author/faculty/department/division/batch_idx (tenant, col, status)` | The visibility `OR` branches of the ticket list, and "my tickets". |
 | `ticket_review_by_reviewer_idx (tenant, reviewer_user_id, review_status)` | The "to review" `EXISTS` subqueries. |
@@ -557,8 +558,8 @@ Implements "the version in force on a date is the PUBLISHED version with the gre
 
 **Q4. Publishing: the multi-statement write path** (`TimetableAuthoringService.publish`, one transaction). In order:
 1. `entriesOf`: `SELECT ... FROM timetable_entry WHERE tenant_id=? AND timetable_version_id=? ORDER BY day_of_week, start_time, id` (index `timetable_entry_by_version_idx`).
-2. `countChanged` (`COUNT_CHANGED`, `JdbcOccurrenceStore:79`): `SELECT COUNT(*) FROM lecture_occurrence WHERE ... division_id=? AND record_status=? AND occurrence_date >= ? AND occurrence_date < ? AND changed_by_ticket_id IS NOT NULL`. Refuses publishing if it would overwrite a lecture changed by a ticket. Index `lecture_occurrence_by_base_idx`.
-3. `supersede`: first `SELECT id FROM lecture_occurrence WHERE ... division_id=? AND record_status='ACTIVE' AND occurrence_date >= ? AND occurrence_date < ?` (`ACTIVE_IDS_BETWEEN`, `:67`) then `UPDATE lecture_occurrence SET record_status = ?, updated_at = ? WHERE tenant_id = ? AND id IN (%s)` (`SUPERSEDE`, `:73`).
+2. `lockReplaceable` (`LOCK_ACTIVE_BETWEEN`, `JdbcOccurrenceStore`): `SELECT id, timetable_entry_id, is_cancelled, changed_by_ticket_id FROM lecture_occurrence WHERE ... division_id=? AND record_status=? AND occurrence_date >= ? AND occurrence_date < ? FOR UPDATE`. The lock means a ticket cannot change one of these rows between the check and the replacement. Publishing is refused if any is a weekly lecture changed by a ticket, or an extra lecture that is not cancelled. Index `lecture_occurrence_by_base_idx`.
+3. `supersede`: `UPDATE lecture_occurrence SET record_status = ?, updated_at = ? WHERE tenant_id = ? AND id IN (%s)` (`SUPERSEDE`) for the ids locked above.
 4. `claims.deleteOf(replaced)`: Q11.
 5. `claims.holders(everything)`: Q8, to give a message if other divisions' lectures hold the same teacher or room.
 6. `insertAll`: one `INSERT INTO lecture_occurrence (... base columns ..., effective_* = same values, is_cancelled = FALSE, record_status = 'ACTIVE')` for each generated lecture (`INSERT`, `:53`). The effective columns are written equal to the base columns in the same statement.

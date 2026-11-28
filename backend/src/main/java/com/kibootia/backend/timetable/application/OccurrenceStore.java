@@ -22,13 +22,25 @@ public interface OccurrenceStore {
 	List<Occurrence> insertAll(List<NewOccurrence> occurrences);
 
 	/**
-	 * Marks the division's active lectures whose base date is from {@code from} up to but not including {@code toExclusive}
-	 * superseded, because a version that takes effect in that range replaces them, and returns their IDs.
+	 * The division's active lectures whose base date is from {@code from} up to but not including {@code toExclusive}, which a
+	 * version that takes effect in that range replaces. They are locked until the end of the transaction and read as they are
+	 * committed now, so no change can be made to one between this answer and {@link #supersede}.
 	 */
-	List<UUID> supersede(UUID divisionId, LocalDate from, LocalDate toExclusive);
+	Replaceable lockReplaceable(UUID divisionId, LocalDate from, LocalDate toExclusive);
 
-	/** How many of those lectures have a change laid over them, which a new version must not discard. */
-	long countChanged(UUID divisionId, LocalDate from, LocalDate toExclusive);
+	/** Marks the lectures superseded, because a new version replaces them. */
+	void supersede(List<UUID> ids);
+
+	/**
+	 * What a new version would replace.
+	 *
+	 * @param ids every lecture it would replace
+	 * @param changed how many of them it must not discard: a lecture of the weekly timetable with a change laid over it, or
+	 *        an extra lecture that has not been cancelled
+	 */
+	record Replaceable(List<UUID> ids, long changed) {
+
+	}
 
 	Optional<Occurrence> find(UUID id);
 
@@ -51,10 +63,12 @@ public interface OccurrenceStore {
 	Occurrence cancel(UUID id, UUID ticketId);
 
 	/**
-	 * Puts the lecture back at the slot with the faculty member teaching it, not cancelled. It then shows as changed by the
-	 * ticket only if that is not how the base timetable has it.
+	 * Puts the lecture back at the slot with the faculty member teaching it, not cancelled. It then shows as changed by
+	 * {@code previousTicketId}, the ticket whose change it carried before the one being undone. With none, it is unchanged if
+	 * that is how the base timetable has it, and otherwise (always, for an extra lecture) shows as changed by
+	 * {@code ticketId}.
 	 */
-	Occurrence restore(UUID id, LectureSlot slot, UUID facultyId, UUID ticketId);
+	Occurrence restore(UUID id, LectureSlot slot, UUID facultyId, UUID ticketId, UUID previousTicketId);
 
 	/** Puts another faculty member in front of the lecture, without moving it. */
 	Occurrence reassign(UUID id, UUID facultyId, UUID ticketId);
