@@ -139,8 +139,7 @@ export function useSubmitTicket(id: string) {
 export function useReviewTicket(id: string) {
   const refresh = useRefreshTickets();
   return useMutation({
-    // `version` is in the server's request; the intersection can go once schema.gen.ts is generated again.
-    mutationFn: async (body: Schemas["ReviewRequest"] & { version?: number }) =>
+    mutationFn: async (body: Schemas["ReviewRequest"]) =>
       unwrap(await browserApi().POST("/api/v1/tickets/{id}/review", { params: { path: { id } }, body })),
     // A refused answer (a stale or expired ticket) means the page is out of date, so it refreshes either way.
     onSettled: refresh,
