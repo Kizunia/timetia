@@ -4,6 +4,7 @@
 //  3. signs in as demo-admin and runs scripts/seed-college.browser.js (campus, timetables, roles, 50 invited students);
 //  4. adds sample activity: tickets from Dr Demo (one applied, one waiting for the HOD, one draft) and an issue from the CR.
 // Safe to run again: accounts that exist are kept and the campus seed refuses to run twice.
+// Problems: scripts/TROUBLESHOOTING.md.
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -91,9 +92,10 @@ async function demoActivity() {
   const done = await call("POST", "/api/v1/tickets", { type: "RESCHEDULE", lectureId: a.id, description: "Seminar clash, moving to Wednesday afternoon", target: slot(a, 2, 14) });
   await call("POST", `/api/v1/tickets/${done.id}/apply`);
   if (b) {
-    const admin = (await call("GET", "/api/v1/users?size=100")).items.find((u) => u.username === "demo-admin");
     const waiting = await call("POST", "/api/v1/tickets", { type: "RESCHEDULE", lectureId: b.id, description: "Lab slot needed", target: slot(b, 2, 15) });
-    await call("POST", `/api/v1/tickets/${waiting.id}/submit`, { reviewers: [{ userId: admin.id, capacity: "HOD" }] });
+    // A teacher may not list all users; the ticket offers its own reviewers (the HOD here is demo-admin).
+    const hod = (await call("GET", `/api/v1/tickets/${waiting.id}/reviewer-candidates`)).find((r) => r.capacity === "HOD");
+    await call("POST", `/api/v1/tickets/${waiting.id}/submit`, { reviewers: [{ userId: hod.userId, capacity: "HOD" }] });
   }
   if (c) await call("POST", "/api/v1/tickets", { type: "CANCEL", lectureId: c.id, reason: "Away at a conference" });
 }

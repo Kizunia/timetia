@@ -3,6 +3,8 @@
 All commands are PowerShell from the repository root. Docker Desktop must be running. About 5 GB of free RAM is needed;
 close heavy programs first.
 
+If something fails, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+
 ## 1. Start everything (normal case)
 
 ```powershell
